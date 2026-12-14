@@ -215,6 +215,37 @@
 \end{frame}
 
 % -------------------------------------------------------------------------
+\begin{frame}[t]{Simulation: Noisy Sine Fits across Polynomial Degrees \hfill \pybadge{Python Lab}}
+  Repeated fits ($B=300$, $n=25$) to $Y_i = \sin(2\pi x_i) + \varepsilon_i$, $\varepsilon_i \sim \mathcal{N}(0, 0.35^2)$:
+  \vspace{2pt}
+  \begin{center}
+    \includegraphics[width=0.96\textwidth]{../notes/_freeze/01-supervised-learning/figure-html/fig-sin-fits-output-1.png}
+  \end{center}
+  {\footnotesize\textbf{Takeaway:} $d=1$ has tight fits (low variance) but misses $f(x)$ (\alert{high bias}); $d=3$ balances both ($d^* = 3$, $\MSE=0.146$); $d=12$ has zero bias on average but swings wildly across noisy samples (\alert{high variance}).}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Simulation: Monte Carlo Bias--Variance Trade-Off \hfill \pybadge{Python Lab}}
+  \begin{columns}[T]
+    \begin{column}{0.68\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{../notes/_freeze/01-supervised-learning/figure-html/fig-bias-variance-output-1.png}
+    \end{column}
+    \begin{column}{0.30\textwidth}
+      \begin{block}{What changes with $d$?}
+        \footnotesize
+        \begin{itemize}
+          \item $\mathbf{\Bias^2}$ drops from $0.203$ ($d=1$) to $\approx 0$ ($d \ge 5$).
+          \item $\mathbf{\Var(\hat{f})}$ climbs steadily from $0.010$ to $0.065$.
+          \item \textbf{Train MSE} dives \emph{below} $\sigma_\varepsilon^2 = 0.1225$ (overfitting!).
+          \item \alert{\textbf{Test MSE}} hits its U-shaped minimum at $d^* = 3$.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
 \begin{frame}[t]{Bayes optimal classifier for qualitative targets \hfill \islpref{ISLP §2.2.3}}
   When $Y \in \{1, \dots, K\}$ is categorical, we minimise expected test error rate $\Pr(Y_0 \neq \hat{Y}_0)$:
   \begin{block}{Bayes Classifier}

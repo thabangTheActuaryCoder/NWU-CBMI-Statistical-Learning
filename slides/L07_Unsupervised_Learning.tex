@@ -68,6 +68,17 @@
 \end{frame}
 
 % -------------------------------------------------------------------------
+\begin{frame}[t]{Scree Plot: Elbow \& Flat Cumulative Plateau \hfill \pybadge{Python Lab}}
+  {\small $p=10$ correlated risk features driven by $3$ latent factors: PC1--PC3 capture $98.4\%$ of variance.}
+  \vspace{-2pt}
+  \begin{center}
+    \includegraphics[width=0.80\textwidth]{../notes/_freeze/07-unsupervised-learning/figure-html/fig-pca-kmeans-output-1.png}
+  \end{center}
+  \vspace{-4pt}
+  {\footnotesize\textbf{Reading the scree plot:} Stop at the \alert{elbow ($M = 3$)} where individual PVE collapses near zero and \alert{cumulative PVE flattens} --- adding PC4--PC10 adds dimensionality with virtually no extra signal.}
+\end{frame}
+
+% -------------------------------------------------------------------------
 \sectiondivider{2. Association Rule Mining (ARM)}{Discovering co-occurrence patterns in transactional data \quad \islpref{STA4026 Sec.~C}}
 
 % -------------------------------------------------------------------------
