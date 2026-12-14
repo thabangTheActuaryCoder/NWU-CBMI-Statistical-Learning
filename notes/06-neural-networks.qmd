@@ -1,7 +1,7 @@
 # Neural Networks & Deep Learning {#sec-neural-nets}
 
 ::: {.chapter-meta}
-[ISLP Ch. 10 · Nielsen · Abu-Mostafa · Ripley]{.nwu-pill}
+[ISLP Ch. 10 · Nielsen · Abu-Mostafa · Ripley · CS231n · MIT 6.S191]{.nwu-pill}
 [numpy · scipy · scikit-learn · torch]{.nwu-pill .nwu-pill-teal}
 [[Lecture Slides (PDF)](slides-pdf/L06_Neural_Networks_Deep_Learning.pdf)]{.nwu-pill}
 :::
@@ -556,11 +556,165 @@ plt.tight_layout()
 plt.show()
 ```
 
-### Beyond MLPs & Practical Guidance (ISLP §10.3–10.8)
+## Modern Deep Learning Foundations (Stanford CS231n & MIT 6.S191) {#sec-modern-dl}
 
-- **CNNs** apply shared local convolutional filters for images and spatial grids; **RNNs / Transformers** capture sequential structure in text and financial time series.
-- **Double Descent:** Test error can peak near the interpolation threshold ($|\boldsymbol{\theta}| \approx N$) and descend a second time in the over-parameterised regime under minimum-norm SGD.
-- **CBMI Tabular Advice:** On structured tabular banking, credit, and actuarial datasets of moderate size, always benchmark neural networks honestly against regularised GLMs, GAMs, and Gradient Boosted Trees (XGBoost/LightGBM).
+While the statistical principles above govern all neural networks, training **deep** networks reliably (10 to 100+ layers) requires four architectural and algorithmic breakthroughs highlighted in modern university curricula [@cs231n; @mit6s191].
+
+### Weight Initialisation: Xavier vs. He Scaling
+
+Initialising all weights to zero fails because every hidden neuron receives identical gradients (**symmetry problem**). Conversely, drawing weights from a fixed scale such as $\mathcal{N}(0, 1)$ causes activation variances—and backpropagated gradients—to either **explode** or **vanish** exponentially with depth:
+
+- **Xavier / Glorot Initialisation** [@glorot2010xavier] (for symmetric activations such as `tanh` and `sigmoid`):
+  $$
+  W_{kj}^{(l)} \sim \mathcal{N}\!\left(0,\; \frac{2}{d_{l-1} + d_l}\right)
+  \qquad \text{or} \qquad
+  \operatorname{Var}(W_{kj}^{(l)}) = \frac{1}{d_{l-1}}.
+  $$
+- **He / Kaiming Initialisation** [@he2015kaiming] (for **ReLU** activations, compensating for the factor of $\frac{1}{2}$ lost when ReLU zeroes negative pre-activations):
+  $$
+  W_{kj}^{(l)} \sim \mathcal{N}\!\left(0,\; \frac{2}{d_{l-1}}\right).
+  $$
+
+```{python}
+#| label: fig-init-variance
+#| fig-cap: "Activation standard deviation across a 10-layer ReLU MLP (width 256) under four initialisation schemes: He initialisation preserves unit-scale signal flow across depth, whereas naive small/large scales vanish or explode."
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(2027)
+X0 = rng.normal(0, 1, size=(512, 256))
+depth, width = 10, 256
+
+schemes = {
+    "Too small ($\\sigma = 0.02$)": (lambda d: 0.02, "#5F6B73", ":"),
+    "Xavier ($\\sqrt{1/d_{\\mathrm{in}}}$)": (lambda d: np.sqrt(1.0 / d), "#1B7A78", "--"),
+    "He / Kaiming ($\\sqrt{2/d_{\\mathrm{in}}}$)": (lambda d: np.sqrt(2.0 / d), "#722A82", "-"),
+    "Too large ($\\sigma = 0.20$)": (lambda d: 0.20, "#D9822B", "-."),
+}
+
+fig, ax = plt.subplots(figsize=(7.8, 4.0))
+layers = np.arange(0, depth + 1)
+for label, (sfn, col, ls) in schemes.items():
+    A = X0.copy()
+    stds = [A.std()]
+    for _ in range(depth):
+        W = rng.normal(0, sfn(width), size=(width, width))
+        A = np.maximum(0.0, A @ W)
+        stds.append(A.std())
+    ax.semilogy(layers, np.maximum(stds, 1e-12), marker="o", ms=4.5, lw=2.2, ls=ls, color=col, label=label)
+
+ax.axhline(1.0, color="black", lw=0.7, ls=":", alpha=0.5)
+ax.set(xlabel="Layer Depth $l$", ylabel="Activation Std. Dev. (log scale)",
+       title="Signal Propagation in a 10-Layer ReLU Network (CS231n Experiment)")
+ax.legend(frameon=False, fontsize=8.5)
+ax.grid(alpha=0.25)
+plt.tight_layout()
+plt.show()
+```
+
+### Batch Normalisation & Layer Normalisation
+
+**Batch Normalisation** [@ioffe2015batchnorm] stabilises deep training by normalising pre-activations across each mini-batch $\mathcal{B} = \{z_1, \dots, z_m\}$ and restoring representational flexibility via learnable scale $\gamma$ and shift $\beta$:
+
+$$
+\mu_{\mathcal{B}} = \frac{1}{m}\sum_{i=1}^m z_i, \qquad
+\sigma_{\mathcal{B}}^2 = \frac{1}{m}\sum_{i=1}^m (z_i - \mu_{\mathcal{B}})^2, \qquad
+\hat{z}_i = \frac{z_i - \mu_{\mathcal{B}}}{\sqrt{\sigma_{\mathcal{B}}^2 + \epsilon}}, \qquad
+\tilde{z}_i = \gamma \odot \hat{z}_i + \beta.
+$$
+
+- **Train vs. Eval Mode:** During training, $\mu_{\mathcal{B}}$ and $\sigma_{\mathcal{B}}^2$ come from the mini-batch (adding mild regularising noise); at inference time (`model.eval()`), fixed exponential moving averages are used so predictions are deterministic.
+- **Layer Normalisation:** Normalises across the *feature dimension* of each single observation rather than across the batch—the standard choice in Transformers and recurrent/sequential models where batch size or sequence length varies.
+
+### Residual Connections (ResNets) & Self-Attention (Transformers)
+
+- **Residual Blocks** [@he2016resnet]: Rather than learning a direct mapping $\mathcal{H}(\mathbf{x})$, stack layers to learn a **residual** $\mathcal{F}(\mathbf{x}) = \mathcal{H}(\mathbf{x}) - \mathbf{x}$ with an identity shortcut:
+  $$
+  \mathbf{y} = \mathcal{F}\big(\mathbf{x}; \{\mathbf{W}_i\}\big) + \mathbf{x}
+  \qquad \Longrightarrow \qquad
+  \frac{\partial \mathcal{L}}{\partial \mathbf{x}}
+  = \frac{\partial \mathcal{L}}{\partial \mathbf{y}}\left(\mathbf{I} + \frac{\partial \mathcal{F}}{\partial \mathbf{x}}\right).
+  $$
+  The identity term $\mathbf{I}$ creates a direct **gradient highway** back to early layers, eliminating deep optimisation degradation and smoothing the loss landscape.
+- **CNNs & Scaled Dot-Product Self-Attention** [@vaswani2017attention; @mit6s191]: Convolutional layers exploit local spatial equivariance for images, whereas **Transformers** route information dynamically across arbitrary sequence positions via queries $\mathbf{Q}$, keys $\mathbf{K}$, and values $\mathbf{V}$:
+  $$
+  \operatorname{Attention}(\mathbf{Q}, \mathbf{K}, \mathbf{V})
+  = \operatorname{softmax}\!\left(\frac{\mathbf{Q}\mathbf{K}^\top}{\sqrt{d_k}}\right)\mathbf{V}.
+  $$
+  Dividing by $\sqrt{d_k}$ keeps dot-product variances near $1$ so the softmax does not saturate into near-zero gradients.
+
+```{python}
+#| label: fig-resnet-attention
+#| fig-cap: "Left: Backpropagated gradient norms vanish exponentially in a 20-layer plain tanh network but remain well-conditioned with residual skip connections. Right: Scaled dot-product self-attention weight matrix."
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(2027)
+L_deep, d = 20, 32
+
+# Compare backward gradient norm ||dL/da^(l)|| for plain vs residual network
+W_list = [rng.normal(0, 0.7 / np.sqrt(d), size=(d, d)) for _ in range(L_deep)]
+g_plain = np.ones(d) / np.sqrt(d)
+g_res = np.ones(d) / np.sqrt(d)
+norms_plain, norms_res = [np.linalg.norm(g_plain)], [np.linalg.norm(g_res)]
+
+for W in reversed(W_list):
+    # Approximate local Jacobian scaling (tanh' <= 1)
+    J = 0.65 * W.T
+    g_plain = J @ g_plain
+    g_res = g_res + 0.25 * (J @ g_res)
+    norms_plain.append(np.linalg.norm(g_plain))
+    norms_res.append(np.linalg.norm(g_res))
+
+norms_plain = norms_plain[::-1]
+norms_res = norms_res[::-1]
+
+# Toy scaled dot-product self-attention on a 5-step financial sequence
+tokens = ["Income", "Debt", "LTV", "Arrears", "Default"]
+Q = rng.normal(0, 1, size=(5, 8))
+K = rng.normal(0, 1, size=(5, 8))
+K[3] = Q[4] + rng.normal(0, 0.25, size=8)  # Arrears strongly attends to Default
+K[2] = 0.7 * Q[4] + rng.normal(0, 0.35, size=8)  # LTV moderately attends to Default
+scores = (Q @ K.T) / np.sqrt(8)
+scores -= scores.max(axis=1, keepdims=True)
+attn = np.exp(scores) / np.exp(scores).sum(axis=1, keepdims=True)
+
+fig, axes = plt.subplots(1, 2, figsize=(9.4, 3.8))
+axes[0].semilogy(range(L_deep + 1), norms_plain, "o--", color="#5F6B73", lw=2, ms=4, label="Plain 20-layer network")
+axes[0].semilogy(range(L_deep + 1), norms_res, "s-", color="#722A82", lw=2.3, ms=4, label="Residual network ($\\mathbf{I} + \\mathcal{F}$)")
+axes[0].set(xlabel="Layer Index $l$ (input $\\to$ output)", ylabel=r"Gradient Norm $\|\partial\mathcal{L}/\partial\mathbf{a}^{(l)}\|_2$",
+            title="Gradient Highway in Residual Networks")
+axes[0].legend(frameon=False, fontsize=8.5)
+axes[0].grid(alpha=0.25)
+
+im = axes[1].imshow(attn, cmap="Purples", vmin=0, vmax=attn.max())
+axes[1].set_xticks(range(5)); axes[1].set_xticklabels(tokens, rotation=25, ha="right", fontsize=8.5)
+axes[1].set_yticks(range(5)); axes[1].set_yticklabels(tokens, fontsize=8.5)
+for i in range(5):
+    for j in range(5):
+        axes[1].text(j, i, f"{attn[i, j]:.2f}", ha="center", va="center",
+                     color="white" if attn[i, j] > 0.35 else "#222222", fontsize=8)
+axes[1].set_title(r"Self-Attention Weights $\mathrm{softmax}(QK^\top/\sqrt{d_k})$")
+plt.colorbar(im, ax=axes[1], fraction=0.046, pad=0.04)
+
+plt.tight_layout()
+plt.show()
+```
+
+### Practical Training Playbook & Probability Calibration
+
+Drawing from Stanford CS231n's *"Babysitting the Learning Process"* [@cs231n], ISLP §10.6–10.8 [@james2023islp], and calibration research [@guo2017calibration]:
+
+::: {.callout-tip}
+## CS231n Five-Step Deep Learning Diagnostics Checklist
+1. **Sanity-check initial loss:** With small random weights and no regularisation, $K$-class Cross-Entropy must start near $\ln K$ (e.g., $\ln 2 \approx 0.693$, $\ln 10 \approx 2.303$).
+2. **Overfit a tiny batch first:** Verify your model can drive training loss to near zero on 20 observations before training on the full dataset—this catches shape, scaling, and gradient bugs immediately.
+3. **Tune learning rate on a log scale & schedule it:** Sweep $\eta \in [10^{-5}, 10^{-1}]$ for a few epochs, then pair **AdamW** with linear warmup + cosine annealing decay.
+4. **Watch Double Descent & Tabular Benchmarks:** Over-parameterised networks can exhibit a second drop in test error beyond the interpolation threshold ($|\boldsymbol{\theta}| \approx N$), yet on structured tabular CBMI banking and actuarial datasets of moderate $N$, always benchmark honestly against regularised GLMs, GAMs, and Gradient Boosted Trees (XGBoost/LightGBM).
+5. **Check Probability Calibration (Temperature Scaling):** Modern deep networks are frequently **overconfident** even when accurate [@guo2017calibration]. In CBMI credit-risk and actuarial probability-of-default modelling, evaluate reliability diagrams and apply post-hoc **temperature scaling** $\hat{p}_k = \operatorname{softmax}(\mathbf{z}/T)_k$ tuned on $\mathcal{D}_{\text{val}}$!
+:::
 
 ## Homework Exercises
 

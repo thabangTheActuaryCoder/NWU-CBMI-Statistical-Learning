@@ -29,7 +29,7 @@
       \begin{block}{Literature \& course alignment}
         \small
         \textbf{Core theory}: Abu-Mostafa et al.\ (2012), Nielsen (2015), Ripley (2007), ESL\\[3pt]
-        \textbf{ISLP Ch.~10}: Deep Learning (§10.1--10.9)\\[3pt]
+        \textbf{Modern DL}: Stanford CS231n, MIT 6.S191, ISLP Ch.~10\\[3pt]
         \textbf{Python stack}: \texttt{numpy}, \texttt{scipy.optimize}, \texttt{scikit-learn}, \texttt{torch.nn}
       \end{block}
     \end{column}
@@ -259,6 +259,99 @@
           \item $L_2$ shrinks smoothly; $L_1$ creates sparse corners; Tikhonov $\bm{w}^\top\bm{\Gamma}^\top\bm{\Gamma}\bm{w}$.
           \item \textbf{Dropout}: zero units with prob.\ $\pi$ per step.
           \item \textbf{Early stopping}: convenient, but path-dependent on initialisation!
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\sectiondivider{5. Modern Deep Learning Pillars}{Initialisation, BatchNorm, ResNets, Self-Attention \& Calibration \quad \islpref{CS231n · MIT 6.S191}}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Weight Initialisation \& Normalisation Layers \hfill \islpref{Stanford CS231n}}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Preventing vanishing/exploding signals:}
+      \begin{itemize}
+        \item Zero init fails (symmetry); fixed $\mathcal{N}(0,1)$ explodes/vanishes exponentially with depth.
+        \item \textbf{Xavier / Glorot (2010)} (\texttt{tanh}/\texttt{sigmoid}):
+          \[
+            W_{kj}^{(l)} \sim \mathcal{N}\!\left(0,\,\frac{2}{d_{l-1}+d_l}\right).
+          \]
+        \item \textbf{He / Kaiming (2015)} (\texttt{ReLU}):
+          \[
+            W_{kj}^{(l)} \sim \mathcal{N}\!\left(0,\,\frac{2}{d_{l-1}}\right).
+          \]
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{BatchNorm (Ioffe \& Szegedy, 2015) \& LayerNorm}
+        \small
+        For mini-batch $\mathcal{B}=\{z_1,\dots,z_m\}$:
+        \[
+          \hat{z}_i = \frac{z_i - \mu_{\mathcal{B}}}{\sqrt{\sigma_{\mathcal{B}}^2 + \epsilon}}, \qquad
+          \tilde{z}_i = \gamma \odot \hat{z}_i + \beta.
+        \]
+        \begin{itemize}
+          \item \textbf{Train vs.\ Eval}: batch stats during training; running averages at \texttt{model.eval()}.
+          \item \textbf{LayerNorm}: normalises across features per sample (standard in Transformers).
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Residual Connections (ResNets), CNNs \& Self-Attention \hfill \islpref{MIT 6.S191 · CS231n}}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Residual Blocks (He et al., 2016)}
+        \small
+        Learn residual $\mathcal{F}(\vx)$ with an identity shortcut:
+        \[
+          \vy = \mathcal{F}(\vx; \{\vW_i\}) + \vx
+          \;\Rightarrow\;
+          \frac{\partial \mathcal{L}}{\partial \vx} = \frac{\partial \mathcal{L}}{\partial \vy}\!\left(\mathbf{I} + \frac{\partial \mathcal{F}}{\partial \vx}\right).
+        \]
+        The $\mathbf{I}$ term creates an uninterrupted \alert{gradient highway}, solving deep degradation and smoothing the loss landscape.
+      \end{block}
+      {\footnotesize\textbf{CNNs:} local spatial filters + parameter sharing for images/grids.}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Scaled Dot-Product Attention (Vaswani et al., 2017)}
+        \small
+        Core building block of \textbf{Transformers}:
+        \[
+          \operatorname{Attention}(\mathbf{Q},\mathbf{K},\mathbf{V}) = \operatorname{softmax}\!\left(\frac{\mathbf{Q}\mathbf{K}^\top}{\sqrt{d_k}}\right)\mathbf{V}.
+        \]
+        \begin{itemize}
+          \item Dynamically weights all sequence positions (long-range dependencies without RNN bottlenecks).
+          \item Dividing by $\sqrt{d_k}$ prevents softmax saturation!
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{CS231n Training Playbook \& Probability Calibration (CBMI Risk)}
+  \begin{columns}[T]
+    \begin{column}{0.53\textwidth}
+      \textbf{Babysitting the learning process (CS231n):}
+      \begin{enumerate}
+        \item \textbf{Sanity-check initial loss:} random $K$-class softmax CE must start near $\ln K$ ($\ln 10 \approx 2.303$).
+        \item \textbf{Overfit 20 samples first:} verify near-zero training loss before scaling up.
+        \item \textbf{LR sweep + schedule:} log-sweep $\eta$, then use \alert{AdamW + warmup + cosine decay}.
+        \item \textbf{Monitor update ratio:} $\|\Delta \vW\|/\|\vW\| \approx 10^{-3}$.
+      \end{enumerate}
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \begin{block}{Calibration \& Tabular Advice (Guo et al., 2017)}
+        \small
+        \begin{itemize}
+          \item Modern deep nets are often \alert{overconfident}: check reliability diagrams and apply \textbf{temperature scaling} $\hat{p}_k = \operatorname{softmax}(\vz/T)_k$ on $\mathcal{D}_{\text{val}}$ for credit PD / actuarial pricing!
+          \item On moderate-$N$ tabular CBMI data, always benchmark MLPs against Ridge/GLM/GAM and \textbf{XGBoost}.
         \end{itemize}
       \end{block}
     \end{column}
