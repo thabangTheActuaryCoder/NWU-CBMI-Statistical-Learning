@@ -1,60 +1,280 @@
 # Tree-Based Methods, Ensembles & Boosting {#sec-trees}
 
 ::: {.chapter-meta}
-[ISLP Ch. 8]{.nwu-pill}
+[ISLP Ch. 8 · Breiman · Friedman · Chen & Guestrin]{.nwu-pill}
 [scikit-learn · xgboost]{.nwu-pill .nwu-pill-teal}
 [[Lecture Slides (PDF)](slides-pdf/L05_Trees_Ensembles_Boosting.pdf)]{.nwu-pill}
 :::
 
-Tree-based methods partition the feature space into $J$ disjoint rectangular regions $R_1, \dots, R_J$ using recursive binary splitting and fit a simple constant model in each leaf [@james2023islp; @breiman2001rf].
+Tree-based methods partition the feature space $\mathbb{R}^p$ into $J$ disjoint rectangular regions $R_1, \dots, R_J$ using recursive binary splitting and fit a simple constant model in each terminal leaf [@james2023islp; @breiman2001rf].
 
 ## CART & Cost-Complexity Pruning
 
-- **Regression Trees:** Choose feature $j$ and cutpoint $s$ minimising total residual sum of squares:
+- **Regression Trees:** Choose feature $j \in \{1, \dots, p\}$ and cutpoint $s$ defining $R_1(j,s) = \{\mathbf{x}: x_j < s\}$ and $R_2(j,s) = \{\mathbf{x}: x_j \ge s\}$ to minimise total residual sum of squares:
   $$
-  \sum_{i: x_{ij} < s} (y_i - \hat{y}_{R_1})^2 + \sum_{i: x_{ij} \ge s} (y_i - \hat{y}_{R_2})^2.
+  \sum_{i: \mathbf{x}_i \in R_1(j,s)} (y_i - \hat{y}_{R_1})^2 + \sum_{i: \mathbf{x}_i \in R_2(j,s)} (y_i - \hat{y}_{R_2})^2.
   $$
 - **Classification Trees:** Split to minimise node impurity using either the **Gini index** or **Cross-Entropy (Deviance)**:
   $$
-  G = \sum_{k=1}^K \hat{p}_{mk}(1 - \hat{p}_{mk}), \qquad
-  D = -\sum_{k=1}^K \hat{p}_{mk}\log \hat{p}_{mk}.
+  G_m = \sum_{k=1}^K \hat{p}_{mk}(1 - \hat{p}_{mk}), \qquad
+  D_m = -\sum_{k=1}^K \hat{p}_{mk}\log \hat{p}_{mk}.
   $$
-- **Cost-Complexity Pruning:** Grow a large tree $T_0$ and select the subtree $T \subset T_0$ minimising
-  $$
-  \sum_{m=1}^{|T|} \sum_{i \in R_m} (y_i - \hat{y}_{R_m})^2 + \alpha |T|,
-  $$
-  with $\alpha \ge 0$ tuned by cross-validation.
 
-## Bagging, Random Forests & Gradient Boosting
+::: {.nwu-algo}
+::: {.nwu-algo-title}
+Algorithm 5.1 — CART Recursive Binary Splitting & Cost-Complexity Pruning
+:::
 
-Single decision trees suffer from high variance. Ensemble methods transform trees into state-of-the-art tabular learners:
+**Input:** Training data $\mathcal{D} = \{(\mathbf{x}_i, y_i)\}_{i=1}^n$, minimum leaf size $n_{\min}$, CV folds $K$.
 
-1. **Bagging (Bootstrap Aggregation):** Fit $B$ deep trees on bootstrap samples and average predictions; unused observations provide free **Out-of-Bag (OOB)** validation error.
-2. **Random Forests [@breiman2001rf]:** At each split, restrict candidates to a random subset of $m \approx \sqrt{p}$ (classification) or $p/3$ (regression) predictors to **decorrelate** trees and further reduce variance.
-3. **Gradient Boosting & XGBoost [@chen2016xgboost]:** Build trees sequentially, fitting each shallow tree to the negative gradient (pseudo-residuals) of a differentiable loss with shrinkage learning rate $\eta$:
+1. **Grow maximal tree $T_0$:** Starting at the root node containing all $n$ observations, recursively find the split $(j^\star, s^\star)$ minimising weighted child impurity (RSS for regression; Gini or Deviance for classification) until every leaf has size $\le n_{\min}$ or is pure.
+2. **Generate nested pruned sequence:** For each penalty $\alpha \ge 0$, find the unique smallest subtree $T_\alpha \subseteq T_0$ minimising the **cost-complexity criterion**:
    $$
-   \hat{f}^{(b)}(\mathbf{x}) = \hat{f}^{(b-1)}(\mathbf{x}) + \eta \, h_b(\mathbf{x}).
+   C_\alpha(T) = \sum_{m=1}^{|T|} \sum_{i \in R_m} L(y_i, \hat{y}_{R_m}) + \alpha |T|.
    $$
+3. **Select $\hat{\alpha}$ via $K$-fold CV:** Repeat Steps 1–2 inside each training fold, compute average validation error across candidate $\alpha$ values, and select $\hat{\alpha} = \arg\min_\alpha \operatorname{CV}_{(K)}(\alpha)$.
+4. **Return** the pruned subtree $T_{\hat{\alpha}}$ fitted on the full dataset $\mathcal{D}$.
+:::
+
+## Variance Reduction: Bagging & Random Forests
+
+Single deep trees have low bias but **high variance**—small changes in $\mathcal{D}$ can alter top splits dramatically. Parallel bootstrap ensembles reduce variance while preserving low bias.
+
+### Bagging (Bootstrap Aggregation)
+
+::: {.nwu-algo}
+::: {.nwu-algo-title}
+Algorithm 5.2 — Bagging & Out-of-Bag (OOB) Error Estimation
+:::
+
+**Input:** Training data $\mathcal{D}$ of size $n$, number of bootstrap trees $B$.
+
+1. **For $b = 1, \dots, B$:**
+   a. Draw a bootstrap sample $\mathcal{D}^{*b}$ of size $n$ **with replacement** from $\mathcal{D}$.
+   b. Grow an **unpruned** (deep) CART tree $\hat{f}^{*b}$ on $\mathcal{D}^{*b}$.
+2. **Aggregate predictions** at a test point $\mathbf{x}_0$:
+   - *Regression:* $\hat{f}_{\text{bag}}(\mathbf{x}_0) = \dfrac{1}{B}\sum_{b=1}^{B} \hat{f}^{*b}(\mathbf{x}_0)$.
+   - *Classification:* Majority vote (or averaged predicted probabilities) across the $B$ trees.
+3. **Out-of-Bag (OOB) validation:** For each observation $i = 1, \dots, n$, let $\mathcal{B}_{-i}$ be the index set of trees whose bootstrap draw omitted $i$ ($|\mathcal{B}_{-i}| \approx 0.368 B$). Compute $\hat{f}_{\text{OOB}}(\mathbf{x}_i) = \frac{1}{|\mathcal{B}_{-i}|}\sum_{b \in \mathcal{B}_{-i}} \hat{f}^{*b}(\mathbf{x}_i)$ and evaluate test-like OOB loss without a separate validation split.
+:::
+
+### Random Forests
+
+Bagged trees built on the same strong predictors remain positively correlated. **Random Forests** [@breiman2001rf] decorrelate trees by injecting feature subsampling at *every* split.
+
+::: {.nwu-algo}
+::: {.nwu-algo-title}
+Algorithm 5.3 — Random Forests (Breiman, 2001)
+:::
+
+**Input:** Training data $\mathcal{D}$, number of trees $B$, feature subset size $m$ (defaults: $m = \lfloor\sqrt{p}\rfloor$ for classification, $m = \lfloor p/3 \rfloor$ for regression).
+
+1. **For $b = 1, \dots, B$:**
+   a. Draw a bootstrap sample $\mathcal{D}^{*b}$ of size $n$ with replacement from $\mathcal{D}$.
+   b. Grow a deep tree $\hat{f}^{*b}$ on $\mathcal{D}^{*b}$ by recursively repeating at **every internal node** (until node size $\le n_{\min}$):
+      - Sample a random subset $\mathcal{M} \subset \{1, \dots, p\}$ of size $m$ **without replacement**.
+      - Pick the optimal split $(j^\star, s^\star)$ restricting $j \in \mathcal{M}$.
+      - Split the node into left and right children.
+2. **Return** the ensemble average $\hat{f}_{\text{RF}}(\mathbf{x}_0) = \dfrac{1}{B}\sum_{b=1}^{B} \hat{f}^{*b}(\mathbf{x}_0)$ (regression) or majority vote / mean class probabilities (classification).
+:::
+
+::: {#thm-rf-variance}
+## Ensemble Variance Reduction Under Pairwise Correlation
+Let $Z_1, \dots, Z_B$ be identically distributed random variables (e.g., bootstrap tree predictions $\hat{f}^{*b}(\mathbf{x}_0)$) with common variance $\sigma^2 = \operatorname{Var}(Z_b)$ and common pairwise correlation $\rho = \operatorname{Corr}(Z_b, Z_{b'})$ for $b \neq b'$. Then:
+
+$$
+\operatorname{Var}\!\left(\frac{1}{B}\sum_{b=1}^{B} Z_b\right)
+= \rho\,\sigma^2 + \frac{1 - \rho}{B}\,\sigma^2.
+$$
+:::
+
+::: {.proof}
+Expanding the variance of the sample average into diagonal and off-diagonal covariances:
+
+$$
+\begin{aligned}
+\operatorname{Var}\!\left(\frac{1}{B}\sum_{b=1}^B Z_b\right)
+&= \frac{1}{B^2}\left[\sum_{b=1}^B \operatorname{Var}(Z_b) + \sum_{b \neq b'} \operatorname{Cov}(Z_b, Z_{b'})\right] \\
+&= \frac{1}{B^2}\Big[B\sigma^2 + B(B-1)\rho\sigma^2\Big]
+ = \frac{\sigma^2}{B} + \frac{B-1}{B}\rho\sigma^2
+ = \rho\sigma^2 + \frac{1 - \rho}{B}\sigma^2.
+\end{aligned}
+$$
+
+As $B \to \infty$, the second term vanishes while the irreducible floor $\rho\sigma^2$ remains—showing directly why feature subsampling ($m < p$) in Random Forests outperforms Bagging by shrinking $\rho$.
+:::
+
+## Bias Reduction: Gradient Boosting & XGBoost
+
+Unlike Bagging and Random Forests (which build deep trees in *parallel* to reduce variance), **Boosting** constructs shallow trees **sequentially**, each tree correcting the errors of the ensemble built so far.
+
+### General Gradient Boosting (Friedman, 2001)
+
+Gradient Boosting [@friedman2001gbm; @hastie2009esl] performs **steepest descent in function space** for any differentiable loss $L(y_i, f(\mathbf{x}_i))$ (squared error, logistic log-loss, Huber loss, Poisson deviance, etc.).
+
+::: {.nwu-algo}
+::: {.nwu-algo-title}
+Algorithm 5.4 — Gradient Boosting Machine (GBM)
+:::
+
+**Input:** Training data $\mathcal{D} = \{(\mathbf{x}_i, y_i)\}_{i=1}^n$, differentiable loss $L(y, f)$, number of boosting rounds $B$, learning rate (shrinkage) $\eta \in (0, 1]$, tree leaf count $J$ (or max depth $d$).
+
+1. **Initialise with optimal constant model:**
+   $$
+   \hat{f}^{(0)}(\mathbf{x}) = \arg\min_{c \in \mathbb{R}} \sum_{i=1}^{n} L(y_i, c)
+   \qquad \text{(e.g., } \bar{y} \text{ for MSE, } \log\tfrac{\bar{y}}{1-\bar{y}} \text{ for log-loss).}
+   $$
+2. **For $b = 1, \dots, B$:**
+   a. **Compute negative gradient (pseudo-residuals)** for $i = 1, \dots, n$:
+      $$
+      r_{ib} = -\left[\frac{\partial L\big(y_i, f(\mathbf{x}_i)\big)}{\partial f(\mathbf{x}_i)}\right]_{f(\mathbf{x}_i) = \hat{f}^{(b-1)}(\mathbf{x}_i)}.
+      $$
+      *(For squared error $L = \frac{1}{2}(y_i - f_i)^2$, $r_{ib} = y_i - \hat{f}^{(b-1)}(\mathbf{x}_i)$ is literally the ordinary residual.)*
+   b. **Fit a shallow regression tree** with terminal regions $R_{1b}, \dots, R_{Jb}$ to the targets $\{(\mathbf{x}_i, r_{ib})\}_{i=1}^n$.
+   c. **Solve optimal leaf values** (line search in each leaf $j = 1, \dots, J$):
+      $$
+      \gamma_{jb} = \arg\min_{\gamma \in \mathbb{R}} \sum_{\mathbf{x}_i \in R_{jb}} L\!\left(y_i,\; \hat{f}^{(b-1)}(\mathbf{x}_i) + \gamma\right).
+      $$
+   d. **Update ensemble with shrinkage $\eta$:**
+      $$
+      \hat{f}^{(b)}(\mathbf{x}) = \hat{f}^{(b-1)}(\mathbf{x}) + \eta \sum_{j=1}^{J} \gamma_{jb}\,\mathbf{1}(\mathbf{x} \in R_{jb}).
+      $$
+3. **Return** $\hat{f}(\mathbf{x}) = \hat{f}^{(B)}(\mathbf{x})$.
+:::
+
+### XGBoost: Second-Order Regularised Newton Boosting (Chen & Guestrin, 2016)
+
+**XGBoost** (*eXtreme Gradient Boosting*) [@chen2016xgboost] elevates standard GBM in three major ways:
+
+1. **Explicit structural regularisation** on both the number of leaves $T$ and the $L_2$ magnitude of leaf weights $\mathbf{w} = (w_1, \dots, w_T)^\top$;
+2. **Second-order Newton approximation** using both first derivatives ($g_i$) and second derivatives ($h_i$) of the loss to obtain closed-form optimal leaf weights and an exact split-gain criterion; and
+3. **Systems & robustness optimisations** including column subsampling, sparsity-aware default directions for missing values, and weighted quantile/histogram split finding.
+
+At boosting step $t$, XGBoost adds a regression tree $f_t(\mathbf{x}) = w_{q(\mathbf{x})}$ (mapping $\mathbf{x}$ to leaf index $q(\mathbf{x}) \in \{1, \dots, T\}$ with leaf score $w_j$) to minimise the regularised objective:
+
+$$
+\mathcal{L}^{(t)} = \sum_{i=1}^{n} \ell\!\left(y_i,\; \hat{y}_i^{(t-1)} + f_t(\mathbf{x}_i)\right) + \Omega(f_t),
+\qquad
+\Omega(f_t) = \gamma T + \frac{1}{2}\lambda \sum_{j=1}^{T} w_j^2.
+$$
+
+::: {#thm-xgboost-leaf-gain}
+## Optimal Leaf Weights & Exact Split Gain in XGBoost
+Define the first- and second-order loss derivatives at iteration $t$:
+
+$$
+g_i := \frac{\partial \ell\big(y_i, \hat{y}_i^{(t-1)}\big)}{\partial \hat{y}_i^{(t-1)}}, \qquad
+h_i := \frac{\partial^2 \ell\big(y_i, \hat{y}_i^{(t-1)}\big)}{\partial \big(\hat{y}_i^{(t-1)}\big)^2},
+$$
+
+and for each leaf $j \in \{1, \dots, T\}$ with sample index set $I_j = \{i : q(\mathbf{x}_i) = j\}$, define $G_j := \sum_{i \in I_j} g_i$ and $H_j := \sum_{i \in I_j} h_i$. Under the second-order Taylor approximation of $\mathcal{L}^{(t)}$:
+
+1. For a fixed tree structure $q$, the **optimal leaf weight** and **minimum objective score** are:
+   $$
+   w_j^\star = -\frac{G_j}{H_j + \lambda}, \qquad
+   \tilde{\mathcal{L}}^{(t)\star}(q) = -\frac{1}{2}\sum_{j=1}^{T} \frac{G_j^2}{H_j + \lambda} + \gamma T.
+   $$
+2. Splitting a leaf $I = I_L \cup I_R$ into left and right children reduces the objective by the **exact split gain**:
+   $$
+   \operatorname{Gain}(I_L, I_R)
+   = \frac{1}{2}\left[
+     \frac{G_L^2}{H_L + \lambda}
+     + \frac{G_R^2}{H_R + \lambda}
+     - \frac{(G_L + G_R)^2}{H_L + H_R + \lambda}
+   \right] - \gamma.
+   $$
+:::
+
+::: {.proof}
+Applying a second-order Taylor expansion of $\ell(y_i, \hat{y}_i^{(t-1)} + f_t(\mathbf{x}_i))$ around $\hat{y}_i^{(t-1)}$ and dropping the constant term $\ell(y_i, \hat{y}_i^{(t-1)})$ gives:
+
+$$
+\tilde{\mathcal{L}}^{(t)}
+= \sum_{i=1}^{n} \left[ g_i f_t(\mathbf{x}_i) + \frac{1}{2} h_i f_t(\mathbf{x}_i)^2 \right] + \gamma T + \frac{1}{2}\lambda \sum_{j=1}^{T} w_j^2.
+$$
+
+Grouping observations by terminal leaf $I_j$ (where $f_t(\mathbf{x}_i) = w_j$ for all $i \in I_j$) decouples the objective into $T$ independent one-dimensional quadratics:
+
+$$
+\tilde{\mathcal{L}}^{(t)}
+= \sum_{j=1}^{T} \left[ G_j w_j + \frac{1}{2}(H_j + \lambda) w_j^2 \right] + \gamma T.
+$$
+
+Assuming convex loss ($h_i \ge 0$, $\lambda > 0$), differentiating with respect to $w_j$ and setting to zero yields $G_j + (H_j + \lambda) w_j^\star = 0 \implies w_j^\star = -\dfrac{G_j}{H_j + \lambda}$. Substituting $w_j^\star$ back gives:
+
+$$
+\tilde{\mathcal{L}}^{(t)\star}(q)
+= \sum_{j=1}^{T} \left[ -\frac{G_j^2}{H_j + \lambda} + \frac{1}{2}\frac{G_j^2}{H_j + \lambda} \right] + \gamma T
+= -\frac{1}{2}\sum_{j=1}^{T} \frac{G_j^2}{H_j + \lambda} + \gamma T.
+$$
+
+Finally, splitting one parent leaf ($G = G_L + G_R$, $H = H_L + H_R$) into two child leaves adds $+1$ leaf (cost $+\gamma$) and changes the score by $\tilde{\mathcal{L}}_{\text{parent}}^\star - \tilde{\mathcal{L}}_{\text{children}}^\star = \operatorname{Gain}(I_L, I_R)$, completing the proof.
+:::
+
+::: {.nwu-algo}
+::: {.nwu-algo-title}
+Algorithm 5.5 — XGBoost Second-Order Regularised Boosting (Chen & Guestrin, 2016)
+:::
+
+**Input:** Training data $\mathcal{D}$, twice-differentiable convex loss $\ell(y, \hat{y})$, rounds $B$, learning rate $\eta$, max depth $d_{\max}$, leaf complexity penalty $\gamma \ge 0$, $L_2$ weight penalty $\lambda > 0$, row subsample $r_s \in (0,1]$, column subsample $c_s \in (0,1]$.
+
+1. **Initialise** base prediction $\hat{y}_i^{(0)} = c_0$ for all $i = 1, \dots, n$.
+2. **For $t = 1, \dots, B$:**
+   a. **Compute exact gradients & Hessians** for every observation $i$:
+      $$
+      g_i = \frac{\partial \ell(y_i, \hat{y}_i^{(t-1)})}{\partial \hat{y}_i^{(t-1)}}, \qquad
+      h_i = \frac{\partial^2 \ell(y_i, \hat{y}_i^{(t-1)})}{\partial (\hat{y}_i^{(t-1)})^2}.
+      $$
+      *(Example — Logistic loss: $g_i = \hat{p}_i - y_i$, $h_i = \hat{p}_i(1 - \hat{p}_i)$; Squared error: $g_i = \hat{y}_i - y_i$, $h_i = 1$.)*
+   b. **Subsample** rows (fraction $r_s$) and candidate features (fraction $c_s$).
+   c. **Grow tree $f_t$ recursively** up to depth $d_{\max}$: at each node $I$ with totals $(G, H)$, scan sorted feature thresholds (or histogram bins) to compute $(G_L, H_L)$ and $(G_R, H_R) = (G - G_L, H - H_L)$, choosing the split maximising:
+      $$
+      \operatorname{Gain} = \frac{1}{2}\left[\frac{G_L^2}{H_L + \lambda} + \frac{G_R^2}{H_R + \lambda} - \frac{G^2}{H + \lambda}\right] - \gamma.
+      $$
+      *(Sparsity-aware handling: evaluate sending missing values left vs. right and pick whichever direction yields higher Gain.)*
+   d. **Prune & assign leaf weights:** Prune splits with $\operatorname{Gain} \le 0$ (or `min_child_weight` $H_L, H_R < h_{\min}$) and set each surviving leaf score to $w_j^\star = -\dfrac{G_j}{H_j + \lambda}$.
+   e. **Shrinkage update:** $\hat{y}_i^{(t)} = \hat{y}_i^{(t-1)} + \eta\, f_t(\mathbf{x}_i)$ for all $i = 1, \dots, n$.
+3. **Return** $\hat{f}(\mathbf{x}) = c_0 + \eta \sum_{t=1}^{B} f_t(\mathbf{x})$.
+:::
+
+### At-a-Glance Comparison of Tree Ensembles
+
+| Method | Tree Depth | Build Order | Primary Effect | Key Regularisation Controls |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pruned CART** | Moderate | Single tree | Interpretable baseline | `ccp_alpha` ($\alpha$), `min_samples_leaf` |
+| **Bagging** | Deep (unpruned) | Parallel ($B$ bootstrap) | Reduces variance | $B$ (never overfits) |
+| **Random Forests** | Deep (unpruned) | Parallel + split subsampling | Cuts variance via lower $\rho$ | $m$ (`max_features`), $B$, `min_samples_leaf` |
+| **Gradient Boosting (GBM)** | Shallow ($d \in [2, 6]$) | Sequential (1st-order $r_{ib}$) | Cuts bias + interactions | $\eta$, $B$ (early stopping), depth $d$, subsample |
+| **XGBoost** | Shallow ($d \in [3, 8]$) | Sequential (2nd-order $g_i, h_i$) | Cuts bias + regularised Newton steps | $\eta, B, d, \gamma, \lambda$, `colsample_bytree`, `min_child_weight` |
+
+## Python Benchmark: CART, Bagging, Random Forest, GBM & XGBoost
 
 ```{python}
 #| label: fig-ensemble-comparison
-#| fig-cap: "Test RMSE comparison and permutation feature importance for Decision Tree, Random Forest, and Gradient Boosting."
+#| fig-cap: "Test RMSE benchmark comparing Pruned CART, Bagging, Random Forest, Gradient Boosting, and XGBoost on Friedman #1 (left), alongside XGBoost feature importance (right)."
 
 import numpy as np
 import matplotlib.pyplot as plt
 from sklearn.datasets import make_friedman1
 from sklearn.model_selection import train_test_split
 from sklearn.tree import DecisionTreeRegressor
-from sklearn.ensemble import RandomForestRegressor, GradientBoostingRegressor
+from sklearn.ensemble import BaggingRegressor, RandomForestRegressor, GradientBoostingRegressor
 from sklearn.metrics import root_mean_squared_error
+from xgboost import XGBRegressor
 
 X, y = make_friedman1(n_samples=1000, n_features=10, noise=1.2, random_state=2027)
 X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.3, random_state=2027)
 
 models = {
-    "Single Tree": DecisionTreeRegressor(random_state=2027),
-    "Random Forest": RandomForestRegressor(n_estimators=200, random_state=2027),
-    "Gradient Boosting": GradientBoostingRegressor(n_estimators=200, learning_rate=0.05, max_depth=3, random_state=2027),
+    "Single Tree": DecisionTreeRegressor(ccp_alpha=0.05, random_state=2027),
+    "Bagging": BaggingRegressor(n_estimators=200, random_state=2027),
+    "Random Forest": RandomForestRegressor(n_estimators=200, max_features=0.5, random_state=2027),
+    "GBM": GradientBoostingRegressor(n_estimators=250, learning_rate=0.05, max_depth=3, random_state=2027),
+    "XGBoost": XGBRegressor(
+        n_estimators=250, learning_rate=0.05, max_depth=3,
+        subsample=0.8, colsample_bytree=0.8, reg_lambda=2.0, gamma=0.1,
+        random_state=2027, verbosity=0,
+    ),
 }
 
 rmses = {}
@@ -62,18 +282,24 @@ for name, m in models.items():
     m.fit(X_tr, y_tr)
     rmses[name] = root_mean_squared_error(y_te, m.predict(X_te))
 
-rf = models["Random Forest"]
-order = np.argsort(rf.feature_importances_)
+xgb = models["XGBoost"]
+order = np.argsort(xgb.feature_importances_)
 
-fig, axes = plt.subplots(1, 2, figsize=(9.2, 3.8))
-axes[0].bar(rmses.keys(), rmses.values(), color=["#5F6B73", "#722A82", "#1B7A78"], width=0.55)
+fig, axes = plt.subplots(1, 2, figsize=(9.6, 4.0))
+colors = ["#9AA5AE", "#5F6B73", "#1B7A78", "#D9822B", "#722A82"]
+bars = axes[0].bar(rmses.keys(), rmses.values(), color=colors, width=0.58)
+for bar, val in zip(bars, rmses.values()):
+    axes[0].text(bar.get_x() + bar.get_width() / 2, val + 0.06, f"{val:.2f}",
+                 ha="center", va="bottom", fontsize=8.5, fontweight="bold", color="#333333")
+axes[0].set_ylim(0, max(rmses.values()) * 1.15)
 axes[0].set_ylabel("Test RMSE (lower is better)")
 axes[0].set_title("Test RMSE on Friedman #1 Benchmark")
+axes[0].tick_params(axis="x", labelsize=8.5)
 axes[0].grid(axis="y", alpha=0.25)
 
-axes[1].barh([f"$X_{i+1}$" for i in order], rf.feature_importances_[order], color="#722A82")
-axes[1].set_xlabel("Impurity-Based Importance")
-axes[1].set_title("Random Forest Feature Importance")
+axes[1].barh([f"$X_{{{i+1}}}$" for i in order], xgb.feature_importances_[order], color="#722A82")
+axes[1].set_xlabel("Gain-Based Feature Importance")
+axes[1].set_title("XGBoost Feature Importance ($X_1$–$X_5$ True Signals)")
 axes[1].grid(axis="x", alpha=0.25)
 
 plt.tight_layout()
@@ -82,5 +308,6 @@ plt.show()
 
 ## Homework Exercises
 
-1. Prove that averaging $B$ identically distributed variables with variance $\sigma^2$ and pairwise correlation $\rho$ yields variance $\rho\sigma^2 + \frac{1-\rho}{B}\sigma^2$, explaining why Random Forests outperform Bagging.
-2. Fit a `HistGradientBoostingRegressor` and inspect Partial Dependence Plots (PDPs) via `sklearn.inspection.PartialDependenceDisplay`.
+1. **XGBoost Logistic Loss:** Derive the exact per-observation gradient $g_i$ and Hessian $h_i$ for binary cross-entropy loss $\ell(y_i, \hat{y}_i) = y_i\log(1 + e^{-\hat{y}_i}) + (1 - y_i)\log(1 + e^{\hat{y}_i})$, and express the optimal leaf weight $w_j^\star$ in terms of predicted probabilities $\hat{p}_i = \sigma(\hat{y}_i)$.
+2. **Minimum Child Weight:** Explain why setting `min_child_weight` in XGBoost constrains $\sum_{i \in I_j} \hat{p}_i(1 - \hat{p}_i)$ in binary classification rather than raw sample count $|I_j|$.
+3. **Interpretability Lab:** Fit `XGBRegressor` on a tabular dataset and compare Gain Importance, Permutation Importance, and Partial Dependence Plots (PDPs) via `sklearn.inspection.PartialDependenceDisplay`.

@@ -97,3 +97,31 @@ body.quarto-dark .proof {
   background-color: rgba(56, 178, 172, 0.07);
   border-left-color: #38B2AC;
 }
+
+.nwu-algo {
+  background-color: #FAF9FC;
+  border: 1px solid #D8C9DF;
+  border-top: 3px solid #4A1B55;
+  border-radius: 6px;
+  padding: 0.9rem 1.15rem;
+  margin: 1.1rem 0;
+}
+
+.nwu-algo-title {
+  font-weight: 700;
+  color: #4A1B55;
+  margin-bottom: 0.5rem;
+  border-bottom: 1px solid #E5D9EC;
+  padding-bottom: 0.3rem;
+}
+
+body.quarto-dark .nwu-algo {
+  background-color: rgba(74, 27, 85, 0.18);
+  border-color: rgba(184, 116, 201, 0.35);
+  border-top-color: #B874C9;
+}
+
+body.quarto-dark .nwu-algo-title {
+  color: #EADCF0;
+  border-bottom-color: rgba(184, 116, 201, 0.30);
+}

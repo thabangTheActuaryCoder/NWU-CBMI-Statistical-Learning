@@ -114,6 +114,43 @@
 \sectiondivider{2. Variance Reduction: Bagging \& Random Forests}{Decorrelating ensembles of deep trees \quad \islpref{ISLP §8.2.1--8.2.2}}
 
 % -------------------------------------------------------------------------
+\begin{frame}[t]{Bagging \& Random Forests: Algorithms \hfill \islpref{Breiman (2001)}}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Bagging Algorithm ($m = p$)}
+        \footnotesize
+        \begin{enumerate}
+          \item For $b = 1, \dots, B$:
+            \begin{itemize}
+              \item Draw bootstrap sample $\mathcal{D}^{*b}$ of size $n$.
+              \item Grow an unpruned CART tree $\hat{f}^{*b}$ on $\mathcal{D}^{*b}$.
+            \end{itemize}
+          \item Predict $\hat{f}_{\text{bag}}(\vx_0) = \frac{1}{B}\sum_{b=1}^{B}\hat{f}^{*b}(\vx_0)$ (or majority vote).
+          \item Compute \textbf{OOB error} using the $\approx 36.8\%$ of trees omitting observation $i$.
+        \end{enumerate}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Random Forest Algorithm ($m < p$)}
+        \footnotesize
+        \begin{enumerate}
+          \item For $b = 1, \dots, B$:
+            \begin{itemize}
+              \item Draw bootstrap sample $\mathcal{D}^{*b}$ of size $n$.
+              \item Grow deep tree $\hat{f}^{*b}$; at \alert{every internal split}:
+                \begin{itemize}
+                  \item sample random $\mathcal{M} \subset \{1,\dots,p\}$ of size $m \approx \sqrt{p}$ (class.) or $p/3$ (reg.);
+                  \item choose best $(j^\star, s^\star)$ with $j^\star \in \mathcal{M}$.
+                \end{itemize}
+            \end{itemize}
+          \item Average predictions across all $B$ decorrelated trees.
+        \end{enumerate}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
 \begin{frame}[t]{Bagging, Out-of-Bag error \& Random Forests \hfill \islpref{ISLP §8.2}}
   \textbf{Bagging} averages $B$ deep bootstrap trees: $\hat{f}_{\text{bag}}(\vx) = \frac{1}{B}\sum_{b=1}^{B} \hat{f}^{*b}(\vx)$ (or majority vote / mean $\hat{p}$).
   \vspace{4pt}
@@ -169,6 +206,45 @@
         \item \textbf{Number of trees $B$}: unlike RF, too large $B$ \alert{can overfit} --- tune via CV / early stopping.
         \item \textbf{Learning rate (shrinkage) $\eta$} (e.g.\ $0.01$--$0.1$): slows learning, requiring larger $B$ for better generalisation.
         \item \textbf{Interaction depth $d$}: $d=1$ (stumps $\Rightarrow$ additive model); $d \in [3, 6]$ captures $d$-way interactions.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{XGBoost Algorithm: Second-Order Boosting \hfill \islpref{Chen \& Guestrin (2016)}}
+  Minimise $\mathcal{L}^{(t)} = \sum_{i=1}^n \ell\bigl(y_i, \hat{y}_i^{(t-1)} + f_t(\vx_i)\bigr) + \gamma T + \frac{1}{2}\lambda\sum_{j=1}^T w_j^2$ via 2nd-order Taylor expansion with $g_i = \partial_{\hat{y}}\ell$, $h_i = \partial^2_{\hat{y}}\ell$, $G_j = \sum_{i\in I_j} g_i$, $H_j = \sum_{i\in I_j} h_i$:
+  \begin{columns}[T]
+    \begin{column}{0.51\textwidth}
+      \begin{block}{XGBoost Step-by-Step ($t = 1, \dots, B$)}
+        \footnotesize
+        \begin{enumerate}
+          \item Compute gradients $g_i$ and Hessians $h_i$ for all $i$.
+          \item Subsample rows ($r_s$) and columns ($c_s$).
+          \item Grow tree greedily to depth $d_{\max}$ choosing splits maximising \alert{Split Gain} (routing missing values to best child).
+          \item Prune splits with $\mathrm{Gain} \le 0$ and set leaf weights:
+            \[
+              w_j^\star = -\frac{G_j}{H_j + \lambda}.
+            \]
+          \item Shrinkage update: $\hat{y}_i^{(t)} = \hat{y}_i^{(t-1)} + \eta\,f_t(\vx_i)$.
+        \end{enumerate}
+      \end{block}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \begin{block}{Exact Split-Gain Formula}
+        \scriptsize
+        \[
+          \mathrm{Gain} = \frac{1}{2}\left[
+            \frac{G_L^2}{H_L + \lambda} + \frac{G_R^2}{H_R + \lambda}
+            - \frac{(G_L + G_R)^2}{H_L + H_R + \lambda}
+          \right] - \gamma.
+        \]
+      \end{block}
+      {\footnotesize\textbf{Loss derivatives in practice:}}
+      \begin{itemize}\footnotesize
+        \item \textbf{MSE}: $g_i = \hat{y}_i - y_i$, \quad $h_i = 1$.
+        \item \textbf{Log-loss}: $g_i = \hat{p}_i - y_i$, \quad $h_i = \hat{p}_i(1-\hat{p}_i)$.
+        \item $\gamma$ enforces minimum loss reduction; $\lambda$ shrinks leaf weights toward $0$.
       \end{itemize}
     \end{column}
   \end{columns}
