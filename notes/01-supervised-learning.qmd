@@ -16,26 +16,83 @@ $$
 Y = f(\mathbf{X}) + \varepsilon, \qquad \mathbb{E}[\varepsilon \mid \mathbf{X}] = 0, \quad \operatorname{Var}(\varepsilon \mid \mathbf{X}) = \sigma_\varepsilon^2.
 $$
 
-Given an estimate $\hat{f}$ trained on $\mathcal{D}$, the expected squared prediction error at a new unseen observation $(\mathbf{x}_0, y_0)$ decomposes into **reducible** and **irreducible** error:
+Given an estimate $\hat{f}$ trained on $\mathcal{D}$, we evaluate prediction quality at a new unseen test observation $(\mathbf{x}_0, Y_0)$ where $Y_0 = f(\mathbf{x}_0) + \varepsilon_0$ and $\varepsilon_0$ is independent of the training sample $\mathcal{D}$ (and hence independent of $\hat{f}$).
+
+::: {#thm-reducible-irreducible}
+## Reducible–Irreducible Error Decomposition
+For a fixed test input $\mathbf{x}_0$ and estimator $\hat{f}$ fitted on $\mathcal{D}$ (independent of the test noise $\varepsilon_0$), the expected squared prediction error decomposes into **reducible** and **irreducible** error:
 
 $$
-\mathbb{E}\!\left[\big(y_0 - \hat{f}(\mathbf{x}_0)\big)^2\right]
-= \underbrace{\mathbb{E}\!\left[\big(f(\mathbf{x}_0) - \hat{f}(\mathbf{x}_0)\big)^2\right]}_{\text{Reducible error}}
+\mathbb{E}_{\mathcal{D}, \varepsilon_0}\!\left[\big(Y_0 - \hat{f}(\mathbf{x}_0)\big)^2\right]
+= \underbrace{\mathbb{E}_{\mathcal{D}}\!\left[\big(f(\mathbf{x}_0) - \hat{f}(\mathbf{x}_0)\big)^2\right]}_{\text{Reducible error}}
 + \underbrace{\sigma_\varepsilon^2}_{\text{Irreducible error}}.
 $$
+:::
+
+::: {.proof}
+Write $f_0 = f(\mathbf{x}_0)$ and $\hat{f}_0 = \hat{f}(\mathbf{x}_0)$. Substituting $Y_0 = f_0 + \varepsilon_0$ and expanding the square gives:
+
+$$
+\begin{aligned}
+\mathbb{E}_{\mathcal{D}, \varepsilon_0}\!\left[(Y_0 - \hat{f}_0)^2\right]
+&= \mathbb{E}_{\mathcal{D}, \varepsilon_0}\!\left[\big((f_0 - \hat{f}_0) + \varepsilon_0\big)^2\right] \\
+&= \mathbb{E}_{\mathcal{D}}\!\left[(f_0 - \hat{f}_0)^2\right]
+ + 2\,\mathbb{E}_{\mathcal{D}, \varepsilon_0}\!\left[(f_0 - \hat{f}_0)\,\varepsilon_0\right]
+ + \mathbb{E}_{\varepsilon_0}\!\left[\varepsilon_0^2\right].
+\end{aligned}
+$$
+
+Because $\varepsilon_0$ is independent of $\mathcal{D}$ (and therefore of $\hat{f}_0$) with $\mathbb{E}[\varepsilon_0] = 0$, the cross-term vanishes:
+
+$$
+\mathbb{E}_{\mathcal{D}, \varepsilon_0}\!\left[(f_0 - \hat{f}_0)\,\varepsilon_0\right]
+= \mathbb{E}_{\mathcal{D}}[f_0 - \hat{f}_0]\,\underbrace{\mathbb{E}[\varepsilon_0]}_{=\,0} = 0.
+$$
+
+Finally, $\mathbb{E}[\varepsilon_0^2] = \operatorname{Var}(\varepsilon_0) + (\mathbb{E}[\varepsilon_0])^2 = \sigma_\varepsilon^2$, yielding the result.
+:::
 
 ### Bias–Variance Decomposition
 
-Expanding the reducible error yields the fundamental **bias–variance trade-off**:
+Expanding the reducible error term in @thm-reducible-irreducible gives the fundamental **bias–variance trade-off**.
+
+::: {#thm-bias-variance}
+## Bias–Variance Decomposition of Expected Test MSE
+Let $\mu_0 := \mathbb{E}_{\mathcal{D}}[\hat{f}(\mathbf{x}_0)]$ denote the average prediction of $\hat{f}$ at $\mathbf{x}_0$ over repeated training samples $\mathcal{D}$, and define $\operatorname{Bias}(\hat{f}(\mathbf{x}_0)) := \mu_0 - f(\mathbf{x}_0)$. Then:
 
 $$
-\mathbb{E}\!\left[\big(y_0 - \hat{f}(\mathbf{x}_0)\big)^2\right]
-= \underbrace{\operatorname{Var}\!\big(\hat{f}(\mathbf{x}_0)\big)}_{\text{Variance}}
+\mathbb{E}_{\mathcal{D}, \varepsilon_0}\!\left[\big(Y_0 - \hat{f}(\mathbf{x}_0)\big)^2\right]
+= \underbrace{\operatorname{Var}_{\mathcal{D}}\!\big(\hat{f}(\mathbf{x}_0)\big)}_{\text{Variance}}
 + \underbrace{\Big[\operatorname{Bias}\!\big(\hat{f}(\mathbf{x}_0)\big)\Big]^2}_{\text{Squared Bias}}
-+ \sigma_\varepsilon^2,
++ \underbrace{\sigma_\varepsilon^2}_{\text{Irreducible Error}}.
+$$
+:::
+
+::: {.proof}
+Starting from the reducible error in @thm-reducible-irreducible, add and subtract $\mu_0 = \mathbb{E}_{\mathcal{D}}[\hat{f}_0]$ inside the square:
+
+$$
+\begin{aligned}
+\mathbb{E}_{\mathcal{D}}\!\left[(f_0 - \hat{f}_0)^2\right]
+&= \mathbb{E}_{\mathcal{D}}\!\left[\big((f_0 - \mu_0) + (\mu_0 - \hat{f}_0)\big)^2\right] \\
+&= \mathbb{E}_{\mathcal{D}}\!\left[(f_0 - \mu_0)^2\right]
+ + 2\,\mathbb{E}_{\mathcal{D}}\!\left[(f_0 - \mu_0)(\mu_0 - \hat{f}_0)\right]
+ + \mathbb{E}_{\mathcal{D}}\!\left[(\mu_0 - \hat{f}_0)^2\right].
+\end{aligned}
 $$
 
-where $\operatorname{Bias}(\hat{f}(\mathbf{x}_0)) = \mathbb{E}[\hat{f}(\mathbf{x}_0)] - f(\mathbf{x}_0)$.
+Since $f_0 - \mu_0$ is deterministic (not a function of the random training set $\mathcal{D}$):
+
+1. $\mathbb{E}_{\mathcal{D}}\!\left[(f_0 - \mu_0)^2\right] = (\mu_0 - f_0)^2 = \big[\operatorname{Bias}(\hat{f}_0)\big]^2$;
+2. The cross-term vanishes identically:
+   $$
+   2(f_0 - \mu_0)\,\mathbb{E}_{\mathcal{D}}[\mu_0 - \hat{f}_0]
+   = 2(f_0 - \mu_0)\big(\mu_0 - \mathbb{E}_{\mathcal{D}}[\hat{f}_0]\big) = 0;
+   $$
+3. $\mathbb{E}_{\mathcal{D}}\!\left[(\hat{f}_0 - \mu_0)^2\right] = \operatorname{Var}_{\mathcal{D}}(\hat{f}_0)$.
+
+Substituting these three terms back into @thm-reducible-irreducible completes the proof.
+:::
 
 ::: {.callout-important}
 ## Key Principle
@@ -209,6 +266,6 @@ for d in [1, 3, 5, 9]:
 
 ## Homework Exercises
 
-1. Prove the bias–variance decomposition $\mathbb{E}[(y_0 - \hat{f}(\mathbf{x}_0))^2] = \operatorname{Var}(\hat{f}(\mathbf{x}_0)) + [\operatorname{Bias}(\hat{f}(\mathbf{x}_0))]^2 + \sigma_\varepsilon^2$ from first principles.
+1. Prove that the conditional expectation $f^\star(\mathbf{x}) = \mathbb{E}[Y \mid \mathbf{X} = \mathbf{x}]$ is the **Bayes-optimal regression function**, minimising $\mathbb{E}[(Y - g(\mathbf{X}))^2]$ over all square-integrable functions $g$.
 2. For ordinary least squares with hat matrix $\mathbf{H} = \mathbf{X}(\mathbf{X}^\top \mathbf{X})^{-1}\mathbf{X}^\top$, verify the shortcut identity $\operatorname{CV}_{(n)} = \frac{1}{n}\sum_{i=1}^n \left(\frac{y_i - \hat{y}_i}{1 - h_{ii}}\right)^2$.
 3. Repeat the simulation above over 500 Monte Carlo replications to compute empirical $\operatorname{Bias}^2(x_0)$ and $\operatorname{Var}(\hat{f}(x_0))$ at $x_0 = 0.5$ as a function of degree $d$.

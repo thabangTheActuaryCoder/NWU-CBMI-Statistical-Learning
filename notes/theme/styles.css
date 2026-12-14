@@ -71,3 +71,29 @@ body {
 pre.sourceCode {
   border-left: 3px solid #722A82;
 }
+
+.theorem {
+  background-color: #F7F4FA;
+  border-left: 4px solid #722A82;
+  padding: 0.9rem 1.15rem;
+  border-radius: 0 6px 6px 0;
+  margin: 1.15rem 0;
+}
+
+.proof {
+  border-left: 3px solid #1B7A78;
+  padding: 0.75rem 1.1rem;
+  margin: 0.6rem 0 1.25rem 0;
+  background-color: rgba(27, 122, 120, 0.04);
+  border-radius: 0 6px 6px 0;
+}
+
+body.quarto-dark .theorem {
+  background-color: rgba(184, 116, 201, 0.10);
+  border-left-color: #B874C9;
+}
+
+body.quarto-dark .proof {
+  background-color: rgba(56, 178, 172, 0.07);
+  border-left-color: #38B2AC;
+}
