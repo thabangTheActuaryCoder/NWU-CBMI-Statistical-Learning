@@ -8,161 +8,207 @@
 \nwutitleframe
   {SECTION B \quad|\quad LECTURE 6 OF 7}
   {Neural Networks\\\& Deep Learning}
-  {Perceptrons, feedforward MLPs, backpropagation, regularisation, validation analysis \& PyTorch}
-  {James, Witten, Hastie, Tibshirani \& Taylor (2023), \emph{ISLP}, Chapter 10}
+  {Perceptrons, feed-forward architectures, cost geometry, backpropagation, gradient testing \& validation analysis}
+  {Abu-Mostafa et al.\ (2012), Nielsen (2015), Ripley (2007) \& ISLP Ch.~10}
   {BSc Honours BMI / Risk Analytics / Data Science \quad|\quad Statistical Learning with Python}
 
 % -------------------------------------------------------------------------
 \begin{frame}[t]{Lecture roadmap \& learning outcomes}
   \begin{columns}[T]
-    \begin{column}{0.52\textwidth}
+    \begin{column}{0.53\textwidth}
       \textbf{Learning outcomes.} After this lecture you should be able to:
       \begin{itemize}
-        \item formulate the \alert{Perceptron Learning Algorithm} and recognise the need for hidden nonlinear layers;
-        \item write forward propagation of a multi-layer feedforward neural network in matrix form;
-        \item derive the \alert{backpropagation} error recurrence and parameter gradients via the chain rule;
-        \item apply \alert{validation analysis, weight decay, early stopping, and dropout} to control overfitting in PyTorch.
+        \item frame ANNs as recursive \alert{non-linear statistical models} and state the Universal Approximation caveat;
+        \item implement the \alert{PLA, Pocket, Widrow--Hoff, and Multi-Class PLA} and interpret Cover's separability bound;
+        \item write feed-forward equations in \alert{scalar, vector, and matrix form} and justify Cross-Entropy over MSE;
+        \item derive \alert{backpropagation} in scalar \& vector form and verify it via \alert{central-difference gradient testing};
+        \item run \alert{validation analysis} with $L_2$/$L_1$/Dropout while avoiding optimistic validation bias.
       \end{itemize}
     \end{column}
-    \begin{column}{0.44\textwidth}
-      \begin{block}{ISLP \& course alignment}
+    \begin{column}{0.43\textwidth}
+      \begin{block}{Literature \& course alignment}
         \small
+        \textbf{Core theory}: Abu-Mostafa et al.\ (2012), Nielsen (2015), Ripley (2007), ESL\\[3pt]
         \textbf{ISLP Ch.~10}: Deep Learning (§10.1--10.9)\\[3pt]
-        \textbf{STA4026 Sec.~B}: Perceptron, MLPs, Validation \& Regularisation, Backpropagation\\[3pt]
-        \textbf{Python stack}: \texttt{torch.nn}, \texttt{sklearn.neural\_network}, \texttt{ISLP.torch}
+        \textbf{Python stack}: \texttt{numpy}, \texttt{scipy.optimize}, \texttt{scikit-learn}, \texttt{torch.nn}
       \end{block}
     \end{column}
   \end{columns}
 \end{frame}
 
 % -------------------------------------------------------------------------
-\sectiondivider{1. Perceptrons \& Feedforward Architectures}{From linear threshold units to universal function approximators \quad \islpref{ISLP §10.1--10.2}}
+\sectiondivider{1. Statistical Framing, Perceptrons \& Separability}{Non-linear bases, PLA, Pocket Algorithm, Widrow--Hoff \& Cover's Theorem}
 
 % -------------------------------------------------------------------------
-\begin{frame}[t]{The Perceptron Learning Algorithm (PLA)}
-  For binary targets $y_i \in \{-1, +1\}$ and augmented input $\tilde{\vx}_i = (1, x_{i1}, \dots, x_{ip})^\top$, the perceptron predicts:
+\begin{frame}[t]{ANNs as Non-Linear Statistical Models \hfill \islpref{Ripley (2007) Prop.\ 5.1--5.2}}
+  Stripped of biological metaphors, an Artificial Neural Network is simply a recursive non-linear regression/classification basis:
   \[
-    \hat{y}_i = \operatorname{sign}\!\left(\bm{w}^\top \tilde{\vx}_i\right).
+    Y_i = f_{\text{NN}}(\vx_i, \bm{\theta}) + \varepsilon_i, \qquad \hat{y}_i = f_{\text{NN}}(\vx_i, \hat{\bm{\theta}}).
   \]
   \begin{columns}[T]
-    \begin{column}{0.52\textwidth}
-      \begin{block}{Perceptron Update Rule (Rosenblatt, 1958)}
-        \small
-        If observation $i$ is misclassified ($y_i (\bm{w}^\top \tilde{\vx}_i) \le 0$):
-        \[
-          \bm{w}^{(t+1)} = \bm{w}^{(t)} + \eta\, y_i \tilde{\vx}_i.
-        \]
-        Geometrically, adding $y_i \tilde{\vx}_i$ rotates the normal vector $\bm{w}$ toward (or away from) $\tilde{\vx}_i$, increasing $y_i (\bm{w}^\top \tilde{\vx}_i)$.
-      \end{block}
-    \end{column}
-    \begin{column}{0.44\textwidth}
-      \textbf{Convergence \& fundamental limit:}
+    \begin{column}{0.49\textwidth}
+      \textbf{Classical composite non-linear bases:}
       \begin{itemize}
-        \item \textbf{Novikoff's theorem}: if the classes are \emph{linearly separable}, PLA converges in finitely many steps.
-        \item \alert{Limitation (XOR problem)}: a single linear hyperplane cannot separate non-linearly separable patterns!
-        \item \textbf{Solution}: stack hidden layers with \alert{nonlinear activation functions} $\Rightarrow$ Multi-Layer Perceptron (MLP).
+        \item \textbf{B-splines}: $f(x,\bm{\theta}) = \sum_k \theta_k B_{n,k}(x)$ (recursive)
+        \item \textbf{Fourier basis}: trigonometric polynomials on $[-T,T]$
+        \item \textbf{Legendre polynomials}: orthogonal basis on $[-1,1]$
+        \item \textbf{Feed-forward NNs}: recursive affine + activation compositions
       \end{itemize}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{block}{Universal Approximation \& Critical Caveat}
+        \small
+        Any continuous $f:\R^p \to \R^q$ can be approximated uniformly on compacta by a single hidden layer with logistic, threshold, or ramp units (Ripley Prop.\ 5.1) --- just like trigonometric polynomials (Prop.\ 5.2).\\[4pt]
+        \alert{Key statistical caveat:} \emph{No claim is made about estimation efficiency.} Our task is finding the \textbf{least complex} configuration of an over-specified model that generalises out-of-sample.
+      \end{block}
     \end{column}
   \end{columns}
 \end{frame}
 
 % -------------------------------------------------------------------------
-\begin{frame}[t]{Feedforward Neural Networks (MLPs) \& Matrix Form \hfill \islpref{ISLP §10.1--10.2}}
+\begin{frame}[t]{PLA, Pocket Algorithm, Widrow--Hoff \& Multi-Class PLA \hfill \islpref{Abu-Mostafa §1.1.2}}
+  For binary targets $y_i \in \{-1,+1\}$ and augmented inputs $\tilde{\vx}_i = (1, x_{i1}, \dots, x_{ip})^\top$: $\hat{y}_i = \operatorname{sign}(\tilde{\vx}_i^\top \bm{w})$.
   \begin{columns}[T]
-    \begin{column}{0.52\textwidth}
-      For layer $l = 1, \dots, L$ with $\va^{(0)} = \vx \in \R^p$:
-      \begin{block}{Forward Propagation}
+    \begin{column}{0.50\textwidth}
+      \begin{block}{Binary PLA \& Pocket Algorithm}
         \small
+        Sample a misclassified point $i^\star$ and rotate $\bm{w}$:
         \[
-          \vz^{(l)} = \vW^{(l)}\va^{(l-1)} + \vb^{(l)}, \qquad
-          \va^{(l)} = g^{(l)}\!\left(\vz^{(l)}\right),
+          \bm{w}^{(\text{new})} = \bm{w}^{(\text{old})} + y_{i^\star}\tilde{\vx}_{i^\star}.
         \]
-        where $\vW^{(l)} \in \R^{K_l \times K_{l-1}}$, $\vb^{(l)} \in \R^{K_l}$, and $g^{(l)}$ acts element-wise.
+        \begin{itemize}
+          \item Converges if linearly separable, but \alert{non-unique}.
+          \item \textbf{Pocket algorithm}: on non-separable data, track error and keep the best $\bm{w}$ seen over $M_{\max}$ steps.
+        \end{itemize}
       \end{block}
-      \textbf{Universal Approximation Theorem:}
-      A single hidden layer with a non-polynomial activation and sufficiently many units can approximate any continuous function on a compact subset of $\R^p$ to arbitrary precision. \alert{Depth} enables exponentially more compact representations.
+      \textbf{Connection to SGD (Widrow--Hoff, 1960):}
+      Batch-size-1 SGD on $\sum_i (y_i - \tilde{\vx}_i^\top\bm{w})^2$ gives $\bm{w}^{(m)} = \bm{w}^{(m-1)} - h(\tilde{\vx}_{i^\star}^\top\bm{w} - y_{i^\star})\tilde{\vx}_{i^\star}$; replacing $\tilde{\vx}^\top\bm{w}$ by $\operatorname{sign}(\tilde{\vx}^\top\bm{w})$ recovers PLA!
     \end{column}
-    \begin{column}{0.44\textwidth}
+    \begin{column}{0.46\textwidth}
+      \textbf{Multi-Class PLA ($K$ classes):}
+      Predict $\hat{y} = \arg\max_k (\tilde{\vx}_i^\top \bm{w}_k)$. On error ($i^\star$):
+      \[
+        \bm{w}_{y_{i^\star}} \leftarrow \bm{w}_{y_{i^\star}} + \tilde{\vx}_{i^\star}, \qquad
+        \bm{w}_{\hat{y}} \leftarrow \bm{w}_{\hat{y}} - \tilde{\vx}_{i^\star}.
+      \]
+      \vspace{2pt}
+      \begin{block}{Are Data Linearly Separable? (Cover / Ripley Prop.\ 3.1)}
+        \small
+        Probability $N$ random points in $\R^p$ with random binary labels are linearly separable is $1$ for $N \le p+1$, else:
+        \[
+          P(N,p) = 2^{1-N}\sum_{i=0}^{\min(N-1,p)} \binom{N-1}{i}.
+        \]
+        Collapses steeply around $N \approx 2p$ $\Rightarrow$ we need \alert{hidden non-linear representations}!
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\sectiondivider{2. Feed-Forward Networks, Activations \& Cost Geometry}{From GLMs \& polytomous logit to recursive matrix equations \quad \islpref{Nielsen (2015)}}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Feed-Forward Updating Equations: Scalar, Vector \& Matrix Form}
+  \begin{columns}[T]
+    \begin{column}{0.54\textwidth}
+      Let $d_0 = p$, $\vW_l = (w_{kj}^{(l)}) \in \R^{d_{l-1}\times d_l}$, $\vb_l \in \R^{d_l}$, and $\va_0(i) = \vx_i$. For $l = 1,\dots,L$:
+      \begin{block}{Three Equivalent Forms}
+        \small
+        \begin{enumerate}
+          \item \textbf{Scalar:} $a_j^{(l)}(i) = \sigma_l\!\Bigl(\sum_{k=1}^{d_{l-1}} a_k^{(l-1)}(i)\, w_{kj}^{(l)} + b_j^{(l)}\Bigr)$
+          \item \textbf{Vector:} $\va_l(i) = \sigma_l\bigl(\vW_l^\top \va_{l-1}(i) + \vb_l\bigr)$
+          \item \textbf{Matrix (all $N$ rows of $\mathbf{A}_0 = \vX$):}
+            \[
+              \mathbf{A}_l = \sigma_l\!\bigl(\mathbf{A}_{l-1}\vW_l + \mathbf{1}_N \vb_l^\top\bigr).
+            \]
+        \end{enumerate}
+      \end{block}
+      \textbf{Parameter count:} $|\bm{\theta}| = \sum_{l=1}^{L} (d_{l-1}+1)d_l$.
+    \end{column}
+    \begin{column}{0.42\textwidth}
       \centering
       \begin{tikzpicture}[
-        scale=0.86,
+        scale=0.84,
         inp/.style={circle,draw=nwugrey,fill=black!6,minimum size=0.55cm,font=\tiny\bfseries},
         hid/.style={circle,draw=nwupurple,fill=nwulight,minimum size=0.55cm,font=\tiny\bfseries,text=nwupurple},
         outnode/.style={circle,draw=accent,fill=accent!20,minimum size=0.58cm,font=\tiny\bfseries,text=accent!80!black}
       ]
         \foreach \i in {1,2,3} \node[inp] (x\i) at (0, 3.6-\i*1.1) {$x_\i$};
-        \foreach \j in {1,2,3,4} \node[hid] (h\j) at (2.1, 4.15-\j*1.05) {$a^{(1)}_\j$};
-        \foreach \k in {1,2,3} \node[hid] (g\k) at (4.2, 3.6-\k*1.1) {$a^{(2)}_\k$};
-        \node[outnode] (y) at (6.1, 1.4) {$\hat{y}$};
+        \foreach \j in {1,2,3,4} \node[hid] (h\j) at (2.0, 4.15-\j*1.05) {$a^{(1)}_\j$};
+        \foreach \k in {1,2,3} \node[hid] (g\k) at (4.0, 3.6-\k*1.1) {$a^{(2)}_\k$};
+        \node[outnode] (y) at (5.8, 1.4) {$a^{(3)}$};
         \foreach \i in {1,2,3} \foreach \j in {1,2,3,4} \draw[nwugrey!55,line width=0.45pt] (x\i) -- (h\j);
         \foreach \j in {1,2,3,4} \foreach \k in {1,2,3} \draw[nwupurple!55,line width=0.45pt] (h\j) -- (g\k);
         \foreach \k in {1,2,3} \draw[accent!80,line width=0.6pt] (g\k) -- (y);
-        \node[font=\tiny\bfseries,text=nwugrey] at (0,-0.95) {Input};
-        \node[font=\tiny\bfseries,text=nwupurple] at (2.1,-0.95) {Hidden 1};
-        \node[font=\tiny\bfseries,text=nwupurple] at (4.2,-0.95) {Hidden 2};
-        \node[font=\tiny\bfseries,text=accent!80!black] at (6.1,-0.95) {Output};
+        \node[font=\tiny\bfseries,text=nwugrey] at (0,-0.95) {$d_0=p$};
+        \node[font=\tiny\bfseries,text=nwupurple] at (2.0,-0.95) {Layer $d_1$};
+        \node[font=\tiny\bfseries,text=nwupurple] at (4.0,-0.95) {Layer $d_2$};
+        \node[font=\tiny\bfseries,text=accent!80!black] at (5.8,-0.95) {$d_L=q$};
       \end{tikzpicture}
     \end{column}
   \end{columns}
 \end{frame}
 
 % -------------------------------------------------------------------------
-\begin{frame}[t]{Activation functions \& task-matched loss functions \hfill \islpref{ISLP §10.1--10.2}}
+\begin{frame}[t]{Activation Functions, Output Layer \& Cost Surface Geometry}
   \begin{table}
     \centering
-    \footnotesize
+    \scriptsize
     \begin{tabular}{@{}llll@{}}
       \toprule
-      \textbf{Activation $g(z)$} & \textbf{Formula} & \textbf{Derivative $g'(z)$} & \textbf{Primary role} \\
+      \textbf{Activation $\sigma(z)$} & \textbf{Formula} & \textbf{Derivative $\sigma'(z)$} & \textbf{Notes / Range} \\
       \midrule
-      \textbf{ReLU} & $\max(0, z)$ & $\mathbf{1}(z > 0)$ & Default hidden layer (avoids vanishing grad) \\
-      \textbf{Sigmoid} & $\frac{1}{1+e^{-z}}$ & $g(z)(1-g(z))$ & Binary classification output $\hat{p} \in (0,1)$ \\
-      \textbf{Tanh} & $\frac{e^z - e^{-z}}{e^z + e^{-z}}$ & $1 - g(z)^2$ & Zero-centred hidden activations \\
-      \textbf{Softmax} & $\frac{e^{z_k}}{\sum_m e^{z_m}}$ & Jacobian & Multiclass output probabilities \\
+      \textbf{Logistic} & $(1+e^{-z})^{-1}$ & $\sigma(z)(1-\sigma(z))$ & $(0,1)$; saturates for large $|z|$ \\
+      \textbf{Tanh} & $\frac{e^z - e^{-z}}{e^z + e^{-z}}$ & $1 - \tanh^2(z)$ & $(-1,1)$; zero-centred \\
+      \textbf{ReLU} & $\max(0, z)$ & $\mathbf{1}(z > 0)$ & $[0,\infty)$; avoids positive saturation \\
+      \textbf{GeLU / ELU / PReLU} & $z\Phi(z)$ / $\alpha(e^z-1)$ / $\alpha z$ ($z<0$) & Smooth / non-zero for $z<0$ & Mitigates dead ReLU units \\
+      \textbf{Softmax} (output) & $e^{z_j}/\sum_{k=1}^{d_L} e^{z_k}$ & Coupled Jacobian & Valid $K$-class probability distribution \\
       \bottomrule
     \end{tabular}
   \end{table}
-  \vspace{4pt}
+  \vspace{2pt}
   \begin{columns}[T]
     \begin{column}{0.48\textwidth}
-      \textbf{Regression (linear output):}
+      \textbf{Regression (linear output $\sigma_L(z)=z$):}
       \[
-        \mathcal{L}(\bm{\theta}) = \frac{1}{n}\sum_{i=1}^{n} \frac{1}{2}\bigl(y_i - \hat{y}_i\bigr)^2.
+        C_{\text{MSE}} = \frac{1}{2N}\sum_{i=1}^{N}\bigl(y_i - a_1^{(L)}(i)\bigr)^2.
       \]
     \end{column}
     \begin{column}{0.48\textwidth}
-      \textbf{Classification (cross-entropy):}
+      \textbf{Classification (one-hot Cross-Entropy):}
       \[
-        \mathcal{L}(\bm{\theta}) = -\frac{1}{n}\sum_{i=1}^{n}\sum_{k=1}^{K} y_{ik}\ln \hat{p}_{ik}.
+        C_{\text{CE}} = -\sum_{i=1}^{N}\sum_{k=1}^{K} y_{ik}\ln a_k^{(L)}(i).
       \]
+      {\scriptsize\alert{Why CE beats MSE:} avoids sigmoid saturation plateaus; watch $0\cdot\log(\to 0)$ numerically!}
     \end{column}
   \end{columns}
 \end{frame}
 
 % -------------------------------------------------------------------------
-\sectiondivider{2. Optimisation \& Backpropagation}{Gradient descent, chain-rule error propagation, and SGD/Adam \quad \islpref{ISLP §10.7}}
+\sectiondivider{3. Optimisation, Backpropagation \& Gradient Testing}{Newton vs.\ SGD, working gradients $\delta_j^{(l)}$, and numerical verification}
 
 % -------------------------------------------------------------------------
-\begin{frame}[t]{Gradient Descent, Mini-Batch SGD \& Adaptive Optimisers \hfill \islpref{ISLP §10.7}}
-  Because $\mathcal{L}(\bm{\theta})$ is \alert{non-convex} (weight symmetries, saddle points, local minima), we iteratively step opposite the gradient:
-  \[
-    \bm{\theta}^{(t+1)} = \bm{\theta}^{(t)} - \eta \nabla_{\bm{\theta}} \mathcal{L}(\bm{\theta}^{(t)}).
-  \]
+\begin{frame}[t]{Newton--Raphson vs.\ Gradient Descent, Momentum \& Mini-Batch SGD}
   \begin{columns}[T]
     \begin{column}{0.48\textwidth}
-      \textbf{Mini-batch Stochastic Gradient Descent:}
-      \begin{itemize}
-        \item Estimate $\nabla_{\bm{\theta}}\mathcal{L}$ on random mini-batches $\mathcal{B}$ of size $m \in \{32, 64, 128\}$.
-        \item One full pass over all $n$ samples = \textbf{1 epoch}.
-        \item Gradient noise helps escape sharp local minima and acts as implicit regularisation!
-      \end{itemize}
+      \textbf{Second-order Newton--Raphson:}
+      \[
+        \bm{w}_{k+1} = \bm{w}_k - \bm{\Gamma}(\bm{w}_k)^{-1}\nabla C(\bm{w}_k).
+      \]
+      Evaluating and inverting the $|\bm{\theta}|\times|\bm{\theta}|$ Hessian $\bm{\Gamma}$ is infeasible for deep nets.
+      \vspace{4pt}
+      \textbf{First-order Gradient Descent:}
+      \[
+        \bm{\theta}^{(m)} = \bm{\theta}^{(m-1)} - h\,\nabla C(\bm{\theta}^{(m-1)}).
+      \]
     \end{column}
     \begin{column}{0.48\textwidth}
-      \begin{block}{Modern Optimisers}
+      \begin{block}{Practical Training Variants}
         \small
         \begin{itemize}
-          \item \textbf{Momentum}: accumulates exponentially weighted past gradients to damp oscillations.
-          \item \textbf{Adam / AdamW}: combines first-moment (momentum) and second-moment (per-parameter adaptive scaling) with decoupled weight decay.
+          \item \textbf{Momentum}: $\bm{\theta}^{(m)} = \bm{\theta}^{(m-1)} - h_1\nabla C(\bm{\theta}^{(m-1)}) + h_2\nabla C(\bm{\theta}^{(m-2)})$ --- speeds up valleys, but can destabilise if too large!
+          \item \textbf{Mini-Batch SGD}: evaluate $\nabla C_{\mathcal{S}}$ on subsets $|\mathcal{S}| = n_{\text{batch}}$; $1$ full pass = $1$ \textbf{epoch}. Stochastic perturbations help escape local extrema.
+          \item \textbf{Adam / AdamW}: adaptive per-parameter scaling + decoupled weight decay.
         \end{itemize}
       \end{block}
     \end{column}
@@ -170,90 +216,49 @@
 \end{frame}
 
 % -------------------------------------------------------------------------
-\begin{frame}[t]{Backpropagation: exact gradients via reverse-mode chain rule \hfill \islpref{ISLP §10.7.1}}
-  Define the \alert{working error (sensitivity)} at layer $l$ for a single observation as $\vdelta^{(l)} := \frac{\partial \mathcal{L}}{\partial \vz^{(l)}} \in \R^{K_l}$.
-  \begin{block}{The Four Fundamental Equations of Backpropagation}
+\begin{frame}[t]{Backpropagation: Scalar \& Vector Form via Working Gradients}
+  Define linear component $z_j^{(l)} = \sum_k a_k^{(l-1)} w_{kj}^{(l)} + b_j^{(l)}$ and \alert{working gradient} $\delta_j^{(l)} := \frac{\partial C_i}{\partial z_j^{(l)}}$.
+  \begin{block}{Backpropagation Equations (Etienne's $\vW_l \in \R^{d_{l-1}\times d_l}$ Convention)}
     \small
     \begin{enumerate}
-      \item \textbf{Terminal layer ($l = L$):}
-        $\displaystyle \vdelta^{(L)} = \nabla_{\va^{(L)}} \mathcal{L} \odot g^{(L)\prime}\!\left(\vz^{(L)}\right)$
-        \quad (simplifies to $\va^{(L)} - \vy$ for MSE+linear or CE+softmax!).
-      \item \textbf{Backward recurrence ($l = L-1, \dots, 1$):}
-        $\displaystyle \vdelta^{(l)} = \Bigl(\bigl(\vW^{(l+1)}\bigr)^\top \vdelta^{(l+1)}\Bigr) \odot g^{(l)\prime}\!\left(\vz^{(l)}\right).$
-      \item \textbf{Bias gradient:}
-        $\displaystyle \frac{\partial \mathcal{L}}{\partial \vb^{(l)}} = \vdelta^{(l)}.$
-      \item \textbf{Weight matrix gradient:}
-        $\displaystyle \frac{\partial \mathcal{L}}{\partial \vW^{(l)}} = \vdelta^{(l)} \bigl(\va^{(l-1)}\bigr)^\top.$
+      \item \textbf{Terminal layer ($l=L$):}
+        $\displaystyle \delta_j^{(L)} = \frac{\partial C_i}{\partial a_j^{(L)}}\sigma_L'(z_j^{(L)}) \;\Longleftrightarrow\; \vdelta_L = \frac{\partial C_i}{\partial \va_L}\odot\sigma_L'(\vz_L).$
+      \item \textbf{Backward recurrence ($l = L,\dots,2$):}
+        $\displaystyle \delta_j^{(l-1)} = \Bigl(\sum_{k=1}^{d_l} w_{jk}^{(l)}\delta_k^{(l)}\Bigr)\sigma_{l-1}'(z_j^{(l-1)}) \;\Longleftrightarrow\; \vdelta_{l-1} = (\vW_l \vdelta_l)\odot\sigma_{l-1}'(\vz_{l-1}).$
+      \item \textbf{Parameter gradients:}
+        $\displaystyle \frac{\partial C_i}{\partial \vb_l} = \vdelta_l \in \R^{d_l\times 1}, \qquad \frac{\partial C_i}{\partial \vW_l} = \va_{l-1}\vdelta_l^\top \in \R^{d_{l-1}\times d_l}.$
     \end{enumerate}
   \end{block}
-  {\footnotesize\textbf{Computational miracle:} All $\mathcal{O}(|\bm{\theta}|)$ exact derivatives are computed in \emph{one} forward pass plus \emph{one} backward pass — automated in PyTorch via \texttt{loss.backward()} (\textbf{autograd}).}
+  {\footnotesize\textbf{Gradient Testing (mandatory sanity check!):} Verify analytic backprop against central differences
+  $\nabla_k^{\text{num}} = \frac{C(\bm{\theta} + \frac{h}{2}\bm{e}_k) - C(\bm{\theta} - \frac{h}{2}\bm{e}_k)}{h}$ ($h \approx 10^{-6}$); discrepancies should be $< 10^{-8}$.}
 \end{frame}
 
 % -------------------------------------------------------------------------
-\sectiondivider{3. Validation Analysis, Regularisation \& Modern Deep Learning}{Taming over-parameterised networks \quad \islpref{ISLP §10.3--10.8}}
+\sectiondivider{4. Validation Analysis, Regularisation \& ``Under the Hood''}{Solving the learning problem, optimistic bias, $L_2$/$L_1$/Dropout \& Python}
 
 % -------------------------------------------------------------------------
-\begin{frame}[t]{Validation analysis \& regularisation for neural nets \hfill \islpref{ISLP §10.7.2}}
+\begin{frame}[t]{Validation Analysis, Optimistic Bias \& Regularisation \hfill \islpref{Abu-Mostafa §4.2--4.3}}
   \begin{columns}[T]
-    \begin{column}{0.50\textwidth}
-      \textbf{Diagnosing training vs.\ validation curves:}
+    \begin{column}{0.51\textwidth}
+      \textbf{Solving the learning problem (minimise $E_{\text{out}}$, not $E_{\text{in}}$):}
       \begin{itemize}
-        \item \textbf{Optimistic bias}: in-sample loss drops monotonically toward zero as capacity or epochs increase.
-        \item \textbf{Validation analysis}: monitor validation loss across hidden width, depth, $\lambda$, and epochs.
-        \item \textbf{Early stopping}: halt training when validation loss stops improving (acts like $L_2$ shrinkage!).
-      \end{itemize}
-      \vspace{3pt}
-      \textbf{Explicit regularisation:}
-      \begin{itemize}
-        \item \textbf{Weight decay ($L_2$)}: add $\frac{\lambda}{2}\sum_l \|\vW^{(l)}\|_F^2$ to loss.
-        \item \textbf{Dropout}: randomly zero hidden units with prob.\ $\phi$ during training --- approximates averaging $2^M$ thinned sub-networks!
+        \item Split into $\mathcal{D}_{\text{train}}$, $\mathcal{D}_{\text{val}}$, and $\mathcal{D}_{\text{test}}$ (\alert{touch $\mathcal{D}_{\text{test}}$ once!}).
+        \item \textbf{Optimistic bias}: $\E_{\mathcal{D}_{\text{val}}}[E_{\text{val}}(g^-)] = E_{\text{out}}(g^-)$ for a \emph{fixed} model, but becomes optimistically biased as soon as $\mathcal{D}_{\text{val}}$ selects $\nu$ or width $m$.
+        \item Use \textbf{$K$-fold CV} ($E_{\text{CV}} = \frac{1}{K}\sum_k E_k$) with error bands to pick $\nu$ robustly.
       \end{itemize}
     \end{column}
-    \begin{column}{0.46\textwidth}
-      \centering
-      \begin{tikzpicture}
-        \begin{axis}[
-          width=6.3cm, height=4.5cm,
-          xlabel={\scriptsize Training Epochs},
-          ylabel={\scriptsize Loss},
-          xmin=0, xmax=100, ymin=0, ymax=3.2,
-          axis lines=left,
-          legend style={font=\tiny,at={(0.97,0.97)},anchor=north east,draw=none,fill=none}
-        ]
-          \addplot[nwugrey,thick,domain=2:98,samples=50] {2.4*exp(-0.045*x) + 0.15};
-          \addlegendentry{Training loss}
-          \addplot[nwupurple,very thick,domain=2:98,samples=50] {2.4*exp(-0.045*x) + 0.45 + 0.00038*(max(0,x-35))^2};
-          \addlegendentry{Validation loss}
-          \draw[dashed,accent,thick] (axis cs:42,0) -- (axis cs:42,2.8);
-          \node[font=\tiny\bfseries,text=accent!85!black,anchor=west] at (axis cs:43,2.35) {Early stop};
-        \end{axis}
-      \end{tikzpicture}
-    \end{column}
-  \end{columns}
-\end{frame}
-
-% -------------------------------------------------------------------------
-\begin{frame}[t]{Beyond MLPs: CNNs, RNNs, Double Descent \& Tabular Advice \hfill \islpref{ISLP §10.3--10.8}}
-  \begin{columns}[T]
-    \begin{column}{0.48\textwidth}
-      \textbf{Specialised deep architectures:}
-      \begin{itemize}
-        \item \textbf{CNNs} (§10.3): shared local convolution filters + pooling for images / spatial grids.
-        \item \textbf{RNNs / LSTMs / Transformers} (§10.5): sequential state or attention for text, financial time series, transaction logs.
-      \end{itemize}
-      \vspace{3pt}
-      \textbf{Interpolation \& Double Descent (§10.8):}
-      \begin{itemize}
-        \item Test error peaks near the \alert{interpolation threshold} ($p \approx n$), then can descend a \emph{second} time in the over-parameterised regime via minimum-norm SGD solutions.
-      \end{itemize}
-    \end{column}
-    \begin{column}{0.48\textwidth}
-      \begin{block}{When to use Deep Learning (ISLP §10.6)}
+    \begin{column}{0.45\textwidth}
+      \begin{block}{Constrained $\leftrightarrow$ Penalised Regularisation}
         \small
+        Weight budget $\sum_{j,k,l}(w_{kj}^{(l)})^2 \le \tau \iff$
+        \[
+          C^\star(\bm{\theta};\nu) = C(\bm{\theta}) + \nu \sum_{l=1}^{L}\|\vW_l\|_F^2.
+        \]
         \begin{itemize}
-          \item \textbf{Use DL}: huge $n$, unstructured modalities (images, audio, text, raw transaction sequences).
-          \item \textbf{Prefer GLM / GAM / Ridge / XGBoost}: structured tabular CBMI datasets with moderate $n$, where interpretability, speed, and calibration matter!
-          \item Always benchmark an MLP against regularised linear models and gradient boosted trees.
+          \item Standardise inputs first; \alert{never penalise biases}.
+          \item $L_2$ shrinks smoothly; $L_1$ creates sparse corners; Tikhonov $\bm{w}^\top\bm{\Gamma}^\top\bm{\Gamma}\bm{w}$.
+          \item \textbf{Dropout}: zero units with prob.\ $\pi$ per step.
+          \item \textbf{Early stopping}: convenient, but path-dependent on initialisation!
         \end{itemize}
       \end{block}
     \end{column}
@@ -261,51 +266,60 @@
 \end{frame}
 
 % -------------------------------------------------------------------------
-\begin{frame}[t,fragile]{Python application: Regularised MLP in PyTorch \hfill \pybadge{ISLP §10.9 + PyTorch}}
-  Predicting log-salary on \texttt{Hitters} using an MLP with ReLU, Dropout, and AdamW weight decay:
-  \begin{pythoncode}
-import torch, torch.nn as nn
-
-class HittersMLP(nn.Module):
-    def __init__(self, in_features: int):
-        super().__init__()
-        self.net = nn.Sequential(
-            nn.Linear(in_features, 50), nn.ReLU(),
-            nn.Dropout(p=0.4), nn.Linear(50, 1)
-        )
-    def forward(self, x):
-        return self.net(x).squeeze(-1)
-
-model = HittersMLP(in_features=X_tr_t.shape[1])
-opt   = torch.optim.AdamW(model.parameters(), lr=1e-2, weight_decay=1e-2)
-loss_fn = nn.MSELoss()
-
-for epoch in range(200):
-    model.train(); opt.zero_grad()
-    loss = loss_fn(model(X_tr_t), y_tr_t)
-    loss.backward(); opt.step()
-  \end{pythoncode}
+\begin{frame}[t,fragile]{Python Lab: Matrix Backprop, Gradient Testing \& PyTorch \hfill \pybadge{NumPy + PyTorch}}
+  \begin{columns}[T]
+    \begin{column}{0.51\textwidth}
+      \textbf{From-scratch matrix forward + backprop:}
+      \begin{pythoncode}
+Z1 = X @ W1 + b1;  A1 = np.tanh(Z1)
+A2 = A1 @ W2 + b2  # linear output
+D2 = (A2 - Y) / N
+dW2 = A1.T @ D2 + nu * W2
+db2 = D2.sum(axis=0)
+D1 = (D2 @ W2.T) * (1.0 - A1**2)
+dW1 = X.T @ D1 + nu * W1
+db1 = D1.sum(axis=0)
+# Verify: (C(th+h/2*e_k)-C(th-h/2*e_k))/h
+      \end{pythoncode}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \textbf{Scaled production MLP in PyTorch:}
+      \begin{pythoncode}
+net = nn.Sequential(
+    nn.Linear(p, 32), nn.Tanh(),
+    nn.Dropout(p=0.3),
+    nn.Linear(32, 16), nn.ReLU(),
+    nn.Linear(16, 1)
+)
+opt = torch.optim.AdamW(
+    net.parameters(), lr=1e-2, weight_decay=1e-2
+)
+      \end{pythoncode}
+      {\scriptsize\textbf{Tabular CBMI advice:} Always inspect hidden-node activation maps (\emph{``Under the Hood''}) and benchmark MLPs against Ridge/Lasso and XGBoost.}
+    \end{column}
+  \end{columns}
 \end{frame}
 
 % -------------------------------------------------------------------------
 \begin{frame}[t]{Summary \& self-study exercises}
   \begin{columns}[T]
-    \begin{column}{0.52\textwidth}
+    \begin{column}{0.51\textwidth}
       \textbf{Key takeaways}
       \begin{itemize}
-        \item Feedforward MLPs compose affine maps and nonlinear activations to unlock universal approximation.
-        \item \alert{Backpropagation} propagates sensitivities $\vdelta^{(l)}$ backward via the chain rule in linear time.
-        \item \alert{Validation analysis} paired with weight decay, dropout, and early stopping is vital to prevent memorisation.
-        \item Benchmark neural nets honestly against Ridge/Lasso and XGBoost on tabular problems.
+        \item ANNs are recursive non-linear bases; Universal Approximation does not guarantee statistical efficiency.
+        \item Cover's theorem explains why linear separation fails past $N \approx 2p$, motivating hidden layers.
+        \item Matrix-form forward/backprop compute all exact gradients in linear time --- always verify with \alert{gradient testing}.
+        \item Rigorous \alert{validation analysis} ($L_2$/Dropout + $K$-fold CV) separates true learning from memorisation.
       \end{itemize}
     \end{column}
-    \begin{column}{0.44\textwidth}
+    \begin{column}{0.45\textwidth}
       \begin{block}{Recommended exercises}
         \small
         \begin{enumerate}
-          \item \textbf{Derivation}: Prove $\vdelta^{(L)} = \va^{(L)} - \vy$ for binary cross-entropy with a sigmoid output layer.
-          \item \textbf{ISLP Ch.~10}: Exercises 1, 2 (softmax shift invariance), 6 (gradient descent on non-convex $R(\beta)$).
-          \item \textbf{Python lab}: Train a 2-layer PyTorch MLP on \texttt{Hitters} with/without dropout \& weight decay; plot train vs.\ validation RMSE across epochs.
+          \item \textbf{PLA \& Pocket}: Code binary PLA + Pocket on non-separable 2D data; compare boundary to logistic regression.
+          \item \textbf{Hand Backprop}: Derive $\partial C / \partial w_{12}^{(1)}$ for a $(2,2,1)$ logistic-linear MSE network.
+          \item \textbf{Gradient Test}: Verify 2-hidden-layer Cross-Entropy backprop against central differences ($h = 10^{-6}$).
+          \item \textbf{Under the Hood}: Plot all hidden-unit activation surfaces for a $(6,2)$-network with \texttt{tanh} vs.\ \texttt{ReLU}.
         \end{enumerate}
       \end{block}
     \end{column}

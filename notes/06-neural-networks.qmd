@@ -1,74 +1,570 @@
 # Neural Networks & Deep Learning {#sec-neural-nets}
 
 ::: {.chapter-meta}
-[ISLP Ch. 10]{.nwu-pill}
-[numpy · scikit-learn · torch]{.nwu-pill .nwu-pill-teal}
+[ISLP Ch. 10 · Nielsen · Abu-Mostafa · Ripley]{.nwu-pill}
+[numpy · scipy · scikit-learn · torch]{.nwu-pill .nwu-pill-teal}
 [[Lecture Slides (PDF)](slides-pdf/L06_Neural_Networks_Deep_Learning.pdf)]{.nwu-pill}
 :::
 
-Deep neural networks learn hierarchical non-linear feature representations by composing affine transformations with element-wise activation functions [@james2023islp; @goodfellow2016deep].
-
-## Feedforward Multilayer Perceptrons (MLPs)
-
-An $L$-layer feedforward network maps input $\mathbf{a}^{(0)} = \mathbf{x}$ through hidden layers $\ell = 1, \dots, L-1$ to output $\hat{\mathbf{y}} = \mathbf{a}^{(L)}$:
+Artificial Neural Networks (ANNs) are best understood—stripped of biological metaphors—as a broad class of **non-linear statistical models** constructed through recursive function composition [@ripley2007prnn; @nielsen2015nndl; @james2023islp]:
 
 $$
-\mathbf{z}^{(\ell)} = \mathbf{W}^{(\ell)}\mathbf{a}^{(\ell-1)} + \mathbf{b}^{(\ell)}, \qquad
-\mathbf{a}^{(\ell)} = \phi_\ell\!\big(\mathbf{z}^{(\ell)}\big).
+Y_i = f_{\text{NN}}(\mathbf{x}_i, \boldsymbol{\theta}) + \varepsilon_i, \qquad \hat{y}_i = f_{\text{NN}}(\mathbf{x}_i, \hat{\boldsymbol{\theta}}).
 $$
 
-Common activation functions $\phi(z)$ include:
+Varying the depth, width, and layer activations specifies different model hypotheses for the underlying data-generating process, much like choosing a basis expansion such as B-splines, Fourier series, or Legendre polynomials.
 
-- **ReLU:** $\phi(z) = \max(0, z)$ (default for hidden layers; avoids vanishing gradients for $z > 0$)
-- **Sigmoid:** $\sigma(z) = \frac{1}{1 + e^{-z}}$ (binary classification output)
-- **Softmax:** $\operatorname{softmax}(\mathbf{z})_k = \frac{e^{z_k}}{\sum_j e^{z_j}}$ (multi-class probability output)
+::: {.callout-note}
+## Universal Approximation vs. Statistical Efficiency [@ripley2007prnn]
+Any continuous function $f : \mathbb{R}^p \to \mathbb{R}^q$ can be approximated uniformly on compact subsets by a single-hidden-layer feed-forward network with linear outputs and logistic, threshold, or ramp hidden units (Ripley, Prop. 5.1)—just as trigonometric polynomials approximate any continuous function on compacta (Prop. 5.2). **Crucially, no claim is made about estimation efficiency.** In statistical learning, our real objective is to identify the least complex configuration of an over-specified model that generalises well to unseen data.
+:::
 
-## Backpropagation & Optimisation
+## Perceptrons & the Perceptron Learning Algorithm {#sec-pla}
 
-Given a differentiable loss $\mathcal{L}(\boldsymbol{\theta}) = \frac{1}{n}\sum_{i=1}^n L(y_i, \hat{y}_i)$, the chain rule propagates output error sensitivities $\boldsymbol{\delta}^{(\ell)} = \frac{\partial L}{\partial \mathbf{z}^{(\ell)}}$ backwards:
+Before introducing multi-layer networks, we examine their linear ancestor [@abumostafa2012lfd]: a binary classifier over $\mathbf{x}_i \in \mathbb{R}^p$ with labels $y_i \in \{-1, +1\}$ and threshold $b$:
 
 $$
-\boldsymbol{\delta}^{(\ell)} = \Big(\big(\mathbf{W}^{(\ell+1)}\big)^\top \boldsymbol{\delta}^{(\ell+1)}\Big) \odot \phi_\ell'\!\big(\mathbf{z}^{(\ell)}\big),
+\hat{y}_i = \operatorname{sign}\!\big(\mathbf{x}_i^\top \mathbf{w} - b\big)
+= \begin{cases}
++1 & \text{if } \mathbf{x}_i^\top \mathbf{w} > b, \\
+-1 & \text{if } \mathbf{x}_i^\top \mathbf{w} < b.
+\end{cases}
 $$
 
-yielding parameter gradients $\frac{\partial L}{\partial \mathbf{W}^{(\ell)}} = \boldsymbol{\delta}^{(\ell)} (\mathbf{a}^{(\ell-1)})^\top$ and $\frac{\partial L}{\partial \mathbf{b}^{(\ell)}} = \boldsymbol{\delta}^{(\ell)}$. Parameters are updated with mini-batch **Stochastic Gradient Descent (SGD)**, momentum, or **Adam**, regularised via weight decay ($L_2$), **Dropout**, and early stopping.
+Prepending a constant feature $1$ to $\mathbf{x}_i$ absorbs $-b$ into the weight vector $\mathbf{w}$, yielding $\hat{y}_i = \operatorname{sign}(\mathbf{x}_i^\top \mathbf{w})$.
 
-## Non-Linear Decision Boundary with an MLP in Python
+### Binary PLA & the Pocket Algorithm
+
+Given an initial weight vector $\mathbf{w}^{(0)}$, the **Perceptron Learning Algorithm (PLA)** iterates:
+
+1. Sample a misclassified observation $i^\star$ satisfying $y_{i^\star}(\mathbf{x}_{i^\star}^\top \mathbf{w}^{(\text{old})}) \le 0$.
+2. Rotate the separating hyperplane toward correct classification:
+   $$
+   \mathbf{w}^{(\text{new})} = \mathbf{w}^{(\text{old})} + y_{i^\star}\mathbf{x}_{i^\star}.
+   $$
+3. Repeat until all training points are correctly classified or a stopping budget $M_{\max}$ is reached.
+
+- **Convergence & Non-Uniqueness:** If the data are linearly separable, PLA is guaranteed to converge in finitely many steps, though the resulting hyperplane is **not unique** and depends on initialisation.
+- **Pocket Algorithm:** When data are *not* linearly separable (or iterations are capped), track in-sample error at every step and keep the weight vector achieving the highest accuracy "in your pocket".
+
+### Connection to Widrow–Hoff & Stochastic Gradient Descent
+
+Minimising the squared-error objective $\operatorname{Obj}(\mathbf{w}) = \sum_{i=1}^N (y_i - \mathbf{x}_i^\top\mathbf{w})^2$ via batch-size-$1$ stochastic gradient descent gives **Widrow–Hoff (ADALINE) learning** [@widrow1960adaline; @ripley2007prnn]:
+
+$$
+\mathbf{w}^{(m)} = \mathbf{w}^{(m-1)} - h\big(\mathbf{x}_{i^\star}^\top \mathbf{w}^{(m-1)} - y_{i^\star}\big)\mathbf{x}_{i^\star}.
+$$
+
+Replacing the linear score $\mathbf{x}_{i^\star}^\top \mathbf{w}$ by $\operatorname{sign}(\mathbf{x}_{i^\star}^\top \mathbf{w})$ recovers Rosenblatt's PLA update.
+
+### Multi-Class Perceptron Learning Algorithm
+
+For $K$ classes $y_i \in \{1, \dots, K\}$, maintain $K$ weight vectors $\mathbf{w}_1, \dots, \mathbf{w}_K$ and predict $\hat{y}_i = \arg\max_k (\mathbf{x}_i^\top \mathbf{w}_k)$. Whenever an example $i^\star$ is misclassified ($\hat{y} \neq y_{i^\star}$), update only the true and erroneously predicted vectors:
+
+$$
+\mathbf{w}_{y_{i^\star}}^{(m)} = \mathbf{w}_{y_{i^\star}}^{(m-1)} + \mathbf{x}_{i^\star}, \qquad
+\mathbf{w}_{\hat{y}}^{(m)} = \mathbf{w}_{\hat{y}}^{(m-1)} - \mathbf{x}_{i^\star},
+$$
+
+leaving $\mathbf{w}_r$ unchanged for $r \notin \{\hat{y}, y_{i^\star}\}$.
+
+### Are Real Datasets Linearly Separable? (Cover's Theorem)
+
+By Ripley's Proposition 3.1 [@ripley2007prnn], the probability that $N$ observations drawn from a continuous distribution in $\mathbb{R}^p$ with random binary labels are linearly separable is $1$ if $N \le p + 1$, and otherwise:
+
+$$
+P(N, p) = 2^{1-N} \sum_{i=0}^{\min(N-1,\,p)} \binom{N-1}{i}.
+$$
+
+As shown in @fig-cover-pla, $P(N, p)$ remains close to $1$ up to $N \approx 2p$ and then collapses sharply toward zero—motivating non-linear feature transformations and hidden layers.
 
 ```{python}
-#| label: fig-mlp-moons
-#| fig-cap: "Decision boundary learned by a two-hidden-layer MLP on the non-linearly separable two-moons dataset."
+#| label: fig-cover-pla
+#| fig-cap: "Left: Cover's linear separability probability drops sharply around N = 2p. Right: Binary PLA hyperplane trajectory from scratch on linearly separable 2D data."
+
+import math
+import numpy as np
+import matplotlib.pyplot as plt
+
+fig, axes = plt.subplots(1, 2, figsize=(9.4, 3.9))
+
+# Left panel: Cover's Theorem P(N, p)
+ratios = np.linspace(0.5, 3.5, 120)
+for p, col in [(5, "#D9822B"), (15, "#1B7A78"), (40, "#722A82")]:
+    Ns = np.unique(np.maximum(2, np.round(ratios * p).astype(int)))
+    probs = [
+        1.0 if N <= p + 1 else (2.0 ** (1 - N)) * sum(math.comb(N - 1, i) for i in range(min(N - 1, p) + 1))
+        for N in Ns
+    ]
+    axes[0].plot(Ns / p, probs, lw=2.2, color=col, label=f"$p = {p}$")
+
+axes[0].axvline(2.0, color="#5F6B73", ls="--", lw=1.2, label="$N = 2p$ threshold")
+axes[0].set(xlabel="$N / p$", ylabel="$P(\\text{linearly separable})$", title="Linear Separability Probability (Cover's Theorem)")
+axes[0].legend(frameon=False, fontsize=8.5)
+axes[0].grid(alpha=0.25)
+
+# Right panel: From-scratch PLA on 2D data
+rng = np.random.default_rng(2027)
+N_pts = 50
+X2 = rng.uniform(-1, 1, size=(N_pts, 2))
+w_true = np.array([0.05, -0.7, 1.0])
+X_aug = np.column_stack([np.ones(N_pts), X2])
+y_pla = np.where(X_aug @ w_true >= 0, 1, -1)
+
+w = np.array([0.6, 0.8, 0.2])
+history = [w.copy()]
+for _ in range(500):
+    preds = np.where(X_aug @ w >= 0, 1, -1)
+    mis = np.where(preds != y_pla)[0]
+    if len(mis) == 0:
+        break
+    idx = rng.choice(mis)
+    w = w + y_pla[idx] * X_aug[idx]
+    history.append(w.copy())
+
+axes[1].scatter(X2[y_pla == 1, 0], X2[y_pla == 1, 1], color="#722A82", s=30, label="$y = +1$")
+axes[1].scatter(X2[y_pla == -1, 0], X2[y_pla == -1, 1], color="#1B7A78", s=30, marker="s", label="$y = -1$")
+xs = np.linspace(-1.05, 1.05, 100)
+if abs(history[0][2]) > 1e-6:
+    axes[1].plot(xs, -(history[0][0] + history[0][1] * xs) / history[0][2], ls=":", color="#9AA5AE", lw=1.4, label="Initial guess")
+axes[1].plot(xs, -(w[0] + w[1] * xs) / w[2], color="#D9822B", lw=2.3, label=f"PLA converged ({len(history)-1} steps)")
+axes[1].set(xlim=(-1.1, 1.1), ylim=(-1.1, 1.1), xlabel="$x_1$", ylabel="$x_2$", title="Perceptron Learning Algorithm (2D)")
+axes[1].legend(frameon=False, fontsize=8)
+axes[1].grid(alpha=0.25)
+
+plt.tight_layout()
+plt.show()
+```
+
+## Feed-Forward Neural Networks: Structure & Notation {#sec-ffnn}
+
+Generalising linear regression ($a(i) = \sum_{k=1}^p x_{ik}w_k + b$) and binary/polytomous logistic regression ($\pi_i = \sigma(\mathbf{x}_i^\top\mathbf{w} + b)$) by applying affine-plus-activation transformations **recursively** produces a feed-forward neural network with $L - 1$ hidden layers [@nielsen2015nndl].
+
+Let $d_0 = p$ be the input dimension, $d_l$ the number of nodes in layer $l \in \{1, \dots, L\}$, $\mathbf{W}_l = (w_{kj}^{(l)}) \in \mathbb{R}^{d_{l-1} \times d_l}$ the weight matrix linking layer $l-1$ to layer $l$, and $\mathbf{b}_l \in \mathbb{R}^{d_l}$ the bias vector. With initial condition $\mathbf{a}_0(i) = \mathbf{x}_i$, forward propagation can be written in three equivalent forms:
+
+1. **Scalar form** (per observation $i$, node $j = 1, \dots, d_l$):
+   $$
+   z_j^{(l)}(i) = \sum_{k=1}^{d_{l-1}} a_k^{(l-1)}(i)\, w_{kj}^{(l)} + b_j^{(l)}, \qquad
+   a_j^{(l)}(i) = \sigma_l\!\big(z_j^{(l)}(i)\big).
+   $$
+2. **Vector form** (per observation $i$, eliminating the inner loop):
+   $$
+   \mathbf{z}_l(i) = \mathbf{W}_l^\top \mathbf{a}_{l-1}(i) + \mathbf{b}_l, \qquad
+   \mathbf{a}_l(i) = \sigma_l\!\big(\mathbf{z}_l(i)\big).
+   $$
+3. **Matrix form** (simultaneous evaluation over all $N$ rows of $\mathbf{A}_0 = \mathbf{X} \in \mathbb{R}^{N \times p}$):
+   $$
+   \mathbf{Z}_l = \mathbf{A}_{l-1}\mathbf{W}_l + \mathbf{1}_N \mathbf{b}_l^\top, \qquad
+   \mathbf{A}_l = \sigma_l(\mathbf{Z}_l), \qquad l = 1, \dots, L.
+   $$
+
+The total number of trainable parameters in an architecture $(d_0, d_1, \dots, d_L)$ is:
+
+$$
+|\boldsymbol{\theta}| = \sum_{l=1}^{L} (d_{l-1} + 1)\, d_l.
+$$
+
+### Activation Functions & Their Derivatives
+
+Hidden-layer activation functions control both expressiveness and gradient flow during backpropagation.
+
+| Activation | Formula $\sigma(z)$ | Derivative $\sigma'(z)$ | Range |
+| :--- | :--- | :--- | :--- |
+| **Logistic (Sigmoid)** | $\dfrac{1}{1 + e^{-z}}$ | $\sigma(z)\big(1 - \sigma(z)\big)$ | $(0, 1)$ |
+| **Hyperbolic Tangent (Tanh)** | $\dfrac{e^z - e^{-z}}{e^z + e^{-z}}$ | $1 - \tanh^2(z)$ | $(-1, 1)$ |
+| **ReLU** | $\max(0, z)$ | $\mathbf{1}(z > 0)$ | $[0, \infty)$ |
+| **GeLU** | $z\,\Phi(z)$ | $\Phi(z) + z\,\phi(z)$ | $(-0.17, \infty)$ |
+| **ELU** ($\alpha > 0$) | $z$ if $z \ge 0$, $\alpha(e^z - 1)$ if $z < 0$ | $1$ if $z \ge 0$, $\alpha e^z$ if $z < 0$ | $(-\alpha, \infty)$ |
+| **PReLU / Leaky ReLU** | $z$ if $z \ge 0$, $\alpha z$ if $z < 0$ | $1$ if $z \ge 0$, $\alpha$ if $z < 0$ | $(-\infty, \infty)$ |
+
+For the **output layer**, match the activation to the target scale:
+
+- **Regression:** Linear activation $\sigma_L(z) = z$.
+- **Multi-class classification ($K = d_L$ classes):** **Softmax** activation producing a valid probability distribution:
+  $$
+  a_j^{(L)} = \frac{e^{z_j^{(L)}}}{\sum_{k=1}^{d_L} e^{z_k^{(L)}}}, \qquad j = 1, \dots, d_L.
+  $$
+
+```{python}
+#| label: fig-activations
+#| fig-cap: "Standard hidden-layer activation functions (left) and their derivatives (right), highlighting saturation in logistic/tanh versus non-saturating positive slopes in ReLU-family units."
+
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.stats import norm
+
+z = np.linspace(-4, 4, 400)
+alpha = 0.25
+
+acts = {
+    "Logistic": (1 / (1 + np.exp(-z)), lambda u: (1 / (1 + np.exp(-u))) * (1 - 1 / (1 + np.exp(-u))), "#722A82"),
+    "Tanh": (np.tanh(z), lambda u: 1 - np.tanh(u)**2, "#4A1B55"),
+    "ReLU": (np.maximum(0, z), lambda u: (u > 0).astype(float), "#1B7A78"),
+    "GeLU": (z * norm.cdf(z), lambda u: norm.cdf(u) + u * norm.pdf(u), "#D9822B"),
+    "ELU ($\\alpha=0.25$)": (np.where(z >= 0, z, alpha * (np.exp(z) - 1)), lambda u: np.where(u >= 0, 1.0, alpha * np.exp(u)), "#5F6B73"),
+}
+
+fig, axes = plt.subplots(1, 2, figsize=(9.4, 3.8))
+for name, (vals, dfn, col) in acts.items():
+    axes[0].plot(z, vals, lw=2, color=col, label=name)
+    axes[1].plot(z, dfn(z), lw=2, color=col, label=name)
+
+axes[0].set(ylim=(-1.2, 2.5), xlabel="$z$", ylabel="$\\sigma(z)$", title="Activation Functions")
+axes[1].set(ylim=(-0.2, 1.25), xlabel="$z$", ylabel="$\\sigma'(z)$", title="Activation Derivatives")
+for ax in axes:
+    ax.axhline(0, color="black", lw=0.6, ls="--", alpha=0.5)
+    ax.axvline(0, color="black", lw=0.6, ls="--", alpha=0.5)
+    ax.legend(frameon=False, fontsize=8)
+    ax.grid(alpha=0.25)
+
+plt.tight_layout()
+plt.show()
+```
+
+### Cost Functions & Loss-Surface Geometry
+
+Because learning operates through the cost function at the output layer, pairing the right cost function with the output activation is critical:
+
+- **Regression (Mean Squared Error):**
+  $$
+  C_{\text{MSE}} = \frac{1}{2N}\sum_{i=1}^N (y_i - \hat{y}_i)^2.
+  $$
+- **Binary Classification (Binary Cross-Entropy):**
+  $$
+  C_{\text{CE}} = -\sum_{i=1}^N \Big[ y_i \log a_1^{(L)}(i) + (1 - y_i)\log\big(1 - a_1^{(L)}(i)\big) \Big].
+  $$
+- **Multi-Class Classification ($K$ one-hot classes):**
+  $$
+  C_{\text{CE}} = -\sum_{i=1}^N \sum_{k=1}^K y_{ik} \log a_k^{(L)}(i).
+  $$
+
+::: {.callout-important}
+## Why Cross-Entropy Beats MSE for Classification
+Combining a sigmoidal output with MSE creates flat, saturated plateaus when predictions are confidently wrong, because $\frac{\partial C_{\text{MSE}}}{\partial z^{(L)}}$ contains the vanishing factor $\sigma'(z^{(L)})$. With Cross-Entropy, $\sigma'(z^{(L)})$ **cancels exactly**, yielding a much cleaner, steeper optimisation surface (and watch out numerically for $0 \times \log(\to 0)$ in software by clipping probabilities!).
+:::
+
+```{python}
+#| label: fig-ce-vs-mse
+#| fig-cap: "Comparison of Cross-Entropy (left) vs. MSE (right) loss contours on a 2-parameter sigmoid classification problem: Cross-Entropy is convex and well-conditioned, whereas MSE develops non-convex flat plateaus."
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(2027)
+X_toy = rng.normal(size=(80, 2))
+y_toy = (1.5 * X_toy[:, 0] - 1.2 * X_toy[:, 1] + rng.normal(0, 0.5, 80) > 0).astype(float)
+
+w1_g = np.linspace(-4, 6, 90)
+w2_g = np.linspace(-6, 4, 90)
+W1, W2 = np.meshgrid(w1_g, w2_g)
+
+CE = np.zeros_like(W1)
+MSE = np.zeros_like(W1)
+eps = 1e-12
+for i in range(W1.shape[0]):
+    for j in range(W1.shape[1]):
+        p = 1.0 / (1.0 + np.exp(-(X_toy[:, 0] * W1[i, j] + X_toy[:, 1] * W2[i, j])))
+        p_clip = np.clip(p, eps, 1 - eps)
+        CE[i, j] = -np.mean(y_toy * np.log(p_clip) + (1 - y_toy) * np.log(1 - p_clip))
+        MSE[i, j] = 0.5 * np.mean((y_toy - p) ** 2)
+
+fig, axes = plt.subplots(1, 2, figsize=(9.2, 3.8))
+c1 = axes[0].contourf(W1, W2, CE, levels=20, cmap="Purples")
+axes[0].contour(W1, W2, CE, levels=12, colors="white", linewidths=0.5, alpha=0.6)
+axes[0].set(xlabel="$w_1$", ylabel="$w_2$", title="Cross-Entropy Surface (Convex)")
+plt.colorbar(c1, ax=axes[0])
+
+c2 = axes[1].contourf(W1, W2, MSE, levels=20, cmap="Purples")
+axes[1].contour(W1, W2, MSE, levels=12, colors="white", linewidths=0.5, alpha=0.6)
+axes[1].set(xlabel="$w_1$", ylabel="$w_2$", title="MSE Surface with Sigmoid (Flat Plateaus)")
+plt.colorbar(c2, ax=axes[1])
+
+plt.tight_layout()
+plt.show()
+```
+
+## Optimisation, Backpropagation & Gradient Testing {#sec-backprop}
+
+### Newton–Raphson vs. Gradient Descent, Momentum & Mini-Batch SGD
+
+Second-order **Newton–Raphson** updates $\mathbf{w}_{k+1} = \mathbf{w}_k - \boldsymbol{\Gamma}(\mathbf{w}_k)^{-1}\nabla f(\mathbf{w}_k)$ require computing and inverting the $|\boldsymbol{\theta}| \times |\boldsymbol{\theta}|$ Hessian $\boldsymbol{\Gamma}$, which is computationally prohibitive for large neural networks. Instead, neural networks are trained with first-order methods:
+
+- **Gradient Descent:** $\boldsymbol{\theta}^{(m)} = \boldsymbol{\theta}^{(m-1)} - h\,\nabla C(\boldsymbol{\theta}^{(m-1)})$.
+- **Gradient Descent with Momentum:** Incorporates previous gradient memory to damp oscillations across ravines (though overly aggressive momentum can destabilise convergence—always inspect loss trajectories!):
+  $$
+  \boldsymbol{\theta}^{(m)} = \boldsymbol{\theta}^{(m-1)} - h_1\,\nabla C(\boldsymbol{\theta}^{(m-1)}) + h_2\,\nabla C(\boldsymbol{\theta}^{(m-2)}).
+  $$
+- **Mini-Batch Stochastic Gradient Descent (SGD):** Evaluates $\nabla C_{\mathcal{S}}$ on random subsets $\mathcal{S}$ of size $|\mathcal{S}| = n_{\text{batch}}$. One full sweep over all $N$ training observations equals **1 epoch**. The stochastic noise lowers per-step cost and helps escape shallow local extrema; adaptive variants like **Adam / AdamW** further scale step sizes per parameter.
+
+### Exact Backpropagation Derivations
+
+Backpropagation computes all exact partial derivatives of $C_i$ with respect to every weight and bias using only the multivariable chain rule. Define at each layer $l$:
+
+- **Linear component:** $z_j^{(l)} = \sum_{k=1}^{d_{l-1}} a_k^{(l-1)} w_{kj}^{(l)} + b_j^{(l)}$
+- **Working gradient (sensitivity):** $\delta_j^{(l)} := \dfrac{\partial C_i}{\partial z_j^{(l)}}$
+
+Starting from the **terminal layer** ($l = L$) and propagating **backwards** ($l = L-1, \dots, 1$):
+
+1. **Terminal working gradient:**
+   $$
+   \delta_j^{(L)} = \frac{\partial C_i}{\partial a_j^{(L)}} \sigma_L'\!\big(z_j^{(L)}\big)
+   \quad \Longleftrightarrow \quad
+   \boldsymbol{\delta}_L = \frac{\partial C_i}{\partial \mathbf{a}_L} \odot \sigma_L'(\mathbf{z}_L).
+   $$
+2. **Backward recurrence:**
+   $$
+   \delta_j^{(l-1)}
+   = \sum_{k=1}^{d_l} \frac{\partial C_i}{\partial z_k^{(l)}} \frac{\partial z_k^{(l)}}{\partial z_j^{(l-1)}}
+   = \left(\sum_{k=1}^{d_l} w_{jk}^{(l)}\, \delta_k^{(l)}\right) \sigma_{l-1}'\!\big(z_j^{(l-1)}\big)
+   \quad \Longleftrightarrow \quad
+   \boldsymbol{\delta}_{l-1} = \big(\mathbf{W}_l \boldsymbol{\delta}_l\big) \odot \sigma_{l-1}'(\mathbf{z}_{l-1}).
+   $$
+3. **Bias and weight gradients:**
+   $$
+   \frac{\partial C_i}{\partial b_j^{(l)}} = \delta_j^{(l)}
+   \;\;\Longleftrightarrow\;\;
+   \frac{\partial C_i}{\partial \mathbf{b}_l} = \boldsymbol{\delta}_l,
+   \qquad
+   \frac{\partial C_i}{\partial w_{kj}^{(l)}} = a_k^{(l-1)} \delta_j^{(l)}
+   \;\;\Longleftrightarrow\;\;
+   \frac{\partial C_i}{\partial \mathbf{W}_l} = \mathbf{a}_{l-1} \boldsymbol{\delta}_l^\top.
+   $$
+
+### From-Scratch Backpropagation & Central-Difference Gradient Testing
+
+Before trusting any hand-coded backpropagation routine, verify every component against **central finite differences**:
+
+$$
+\nabla_k^{\text{num}} = \frac{C(\boldsymbol{\theta} + \frac{h}{2}\mathbf{e}_k) - C(\boldsymbol{\theta} - \frac{h}{2}\mathbf{e}_k)}{h}, \qquad h \approx 10^{-6}.
+$$
+
+```{python}
+#| label: fig-grad-test
+#| fig-cap: "Gradient testing on a (1, 5, 1) tanh-linear neural network: exact backpropagation gradients match central-difference numerical gradients to machine precision (~1e-10)."
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+def unpack(theta, p, m, q):
+    i1 = p * m
+    i2 = i1 + m * q
+    i3 = i2 + m
+    W1 = theta[:i1].reshape(p, m)
+    W2 = theta[i1:i2].reshape(m, q)
+    b1 = theta[i2:i3]
+    b2 = theta[i3:i3 + q]
+    return W1, W2, b1, b2
+
+def forward_and_backprop(X, Y, theta, m, lam=0.01):
+    N, p = X.shape
+    q = Y.shape[1]
+    W1, W2, b1, b2 = unpack(theta, p, m, q)
+
+    # Matrix-form forward pass
+    Z1 = X @ W1 + b1
+    A1 = np.tanh(Z1)
+    Z2 = A1 @ W2 + b2
+    A2 = Z2  # linear output
+
+    # Penalised MSE cost
+    cost = 0.5 / N * np.sum((Y - A2) ** 2) + 0.5 * lam * (np.sum(W1 ** 2) + np.sum(W2 ** 2))
+
+    # Backpropagation in matrix form
+    D2 = (A2 - Y) / N
+    dW2 = A1.T @ D2 + lam * W2
+    db2 = D2.sum(axis=0)
+
+    D1 = (D2 @ W2.T) * (1.0 - A1 ** 2)
+    dW1 = X.T @ D1 + lam * W1
+    db1 = D1.sum(axis=0)
+
+    grad = np.concatenate([dW1.ravel(), dW2.ravel(), db1.ravel(), db2.ravel()])
+    return cost, grad
+
+rng = np.random.default_rng(2027)
+X_gt = rng.uniform(-1, 1, size=(40, 1))
+Y_gt = (2.0 * np.sin(3 * np.pi * X_gt[:, 0]) + rng.normal(0, 0.5, 40)).reshape(-1, 1)
+
+m_units = 5
+n_pars = 1 * m_units + m_units * 1 + m_units + 1
+theta0 = rng.normal(0, 0.6, size=n_pars)
+
+_, grad_bp = forward_and_backprop(X_gt, Y_gt, theta0, m_units, lam=0.05)
+
+h = 1e-6
+grad_num = np.zeros_like(theta0)
+for k in range(n_pars):
+    e_k = np.zeros_like(theta0); e_k[k] = 1.0
+    c_plus, _ = forward_and_backprop(X_gt, Y_gt, theta0 + 0.5 * h * e_k, m_units, lam=0.05)
+    c_minus, _ = forward_and_backprop(X_gt, Y_gt, theta0 - 0.5 * h * e_k, m_units, lam=0.05)
+    grad_num[k] = (c_plus - c_minus) / h
+
+max_err = np.max(np.abs(grad_bp - grad_num))
+print(f"Max absolute difference |backprop - numerical| across {n_pars} parameters: {max_err:.3e}")
+
+fig, ax = plt.subplots(figsize=(6.4, 3.8))
+lim = max(np.abs(grad_bp).max(), np.abs(grad_num).max()) * 1.1
+ax.plot([-lim, lim], [-lim, lim], "--", color="#D9822B", lw=1.6, label="45° identity line")
+ax.scatter(grad_num, grad_bp, color="#722A82", s=50, zorder=3, label=f"Parameters (max err = {max_err:.1e})")
+ax.set(xlabel="Numerical Gradient (Central Difference)", ylabel="Analytic Backpropagation Gradient",
+       title="Backpropagation Verification via Gradient Testing")
+ax.legend(frameon=False)
+ax.grid(alpha=0.25)
+plt.tight_layout()
+plt.show()
+```
+
+## Regularisation, Validation Analysis & "Under the Hood" {#sec-nn-reg}
+
+Fitting an unconstrained network to finite noisy data is merely the *machine* part of machine learning; solving the **learning problem** requires controlling complexity to minimise out-of-sample error $E_{\text{out}}$ [@abumostafa2012lfd].
+
+### Train / Validation / Test Discipline & Optimistic Bias
+
+- **Training set ($\mathcal{D}_{\text{train}}$):** Used to estimate $\hat{\boldsymbol{\theta}}$ for a given architecture and penalty $\nu$.
+- **Validation set ($\mathcal{D}_{\text{val}}$):** Proxy for $E_{\text{out}}$ used to select complexity controls ($\nu$, hidden width $m$, depth). For a single *fixed* hypothesis $g^-$, $\mathbb{E}_{\mathcal{D}_{\text{val}}}[E_{\text{val}}(g^-)] = E_{\text{out}}(g^-)$. However, **the moment $\mathcal{D}_{\text{val}}$ influences model selection, the chosen validation error becomes optimistically biased** [@abumostafa2012lfd, p. 142].
+- **Test set ($\mathcal{D}_{\text{test}}$):** Touched **once** at the end for an honest estimate of generalisation error.
+- **$K$-Fold Cross-Validation:** Averages validation error across $K$ folds ($E_{\text{CV}} = \frac{1}{K}\sum_{k=1}^K E_k$) to quantify uncertainty around the chosen regularisation level $\nu$ (10-fold CV balances bias and variance well).
+
+### Constrained vs. Penalised Regularisation
+
+To apply the brakes on an over-specified neural network, impose a weight budget $\sum_{j,k,l}(w_{kj}^{(l)})^2 \le \tau$ (standardising all input features first, and **never penalising bias terms** $b_j^{(l)}$). By Lagrange duality, this is equivalent to minimising the penalised objective:
+
+$$
+C^\star(\boldsymbol{\theta}; \nu) = C(\boldsymbol{\theta}) + \nu \sum_{l=1}^L \|\mathbf{W}_l\|_F^2.
+$$
+
+- **$L_2$ weight decay ($p = 2$):** Smoothly shrinks weights toward zero and makes the loss surface better conditioned.
+- **$L_1$ penalty ($p = 1$):** Drives weak weights to exact zero (sparsity), creating folded contours along the axes.
+- **Tikhonov generalisation:** $\mathbf{w}^\top \boldsymbol{\Gamma}^\top \boldsymbol{\Gamma} \mathbf{w}$.
+- **Dropout:** Randomly sets hidden connections/units to zero with probability $\pi$ during each optimisation step, preventing co-adaptation.
+- **Early Stopping:** Halts optimisation prematurely when validation error stops improving—convenient in deep learning, though sensitive to random parameter initialisation.
+
+### Validation Analysis on a Simulated Non-Linear Process
+
+Following the validation-analysis workflow on $y_i = 2x_i + 2\sin(1.5\pi x_i) + \varepsilon_i$ with $\varepsilon_i \sim \mathcal{N}(0, 0.5^2)$, we fit a single-hidden-layer $(10)$-network with $\tanh$ hidden activations across a logarithmic grid of $L_2$ penalties $\nu$ using exact backpropagation + `scipy.optimize.minimize` (BFGS).
+
+```{python}
+#| label: fig-val-analysis
+#| fig-cap: "Left: Validation analysis across L2 penalty ν for a (10)-network showing overfitting at tiny ν and underfitting at large ν. Right: Resulting fitted response curves against the true mean function."
+
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.optimize import minimize
+
+rng = np.random.default_rng(2019)
+N_tot = 60
+x_all = rng.uniform(-1, 1, size=N_tot)
+f_sin = lambda u: 2.0 * u + 2.0 * np.sin(1.5 * np.pi * u)
+y_all = f_sin(x_all) + rng.normal(0, 0.5, size=N_tot)
+
+perm = rng.permutation(N_tot)
+tr_idx, va_idx = perm[:48], perm[48:]
+X_tr, Y_tr = x_all[tr_idx].reshape(-1, 1), y_all[tr_idx].reshape(-1, 1)
+X_va, Y_va = x_all[va_idx].reshape(-1, 1), y_all[va_idx].reshape(-1, 1)
+
+m_h = 10
+n_p = 1 * m_h + m_h * 1 + m_h + 1
+theta_init = rng.normal(0, 0.5, size=n_p)
+
+nus = np.logspace(-5, 0.3, 18)
+tr_errs, va_errs, fits = [], [], {}
+
+for nu in nus:
+    res = minimize(
+        lambda th: forward_and_backprop(X_tr, Y_tr, th, m_h, lam=nu),
+        theta_init, jac=True, method="BFGS", options={"maxiter": 400}
+    )
+    W1, W2, b1, b2 = unpack(res.x, 1, m_h, 1)
+    tr_pred = np.tanh(X_tr @ W1 + b1) @ W2 + b2
+    va_pred = np.tanh(X_va @ W1 + b1) @ W2 + b2
+    tr_errs.append(np.mean((Y_tr - tr_pred) ** 2))
+    va_errs.append(np.mean((Y_va - va_pred) ** 2))
+    fits[nu] = res.x
+
+best_idx = int(np.argmin(va_errs))
+best_nu = nus[best_idx]
+
+grid = np.linspace(-1, 1, 200).reshape(-1, 1)
+def eval_net(th):
+    W1, W2, b1, b2 = unpack(th, 1, m_h, 1)
+    return (np.tanh(grid @ W1 + b1) @ W2 + b2).ravel()
+
+fig, axes = plt.subplots(1, 2, figsize=(9.4, 3.9))
+axes[0].plot(np.log10(nus), tr_errs, "o--", color="#1B7A78", lw=2, label="Training MSE")
+axes[0].plot(np.log10(nus), va_errs, "s-", color="#722A82", lw=2.3, label="Validation MSE")
+axes[0].axvline(np.log10(best_nu), color="#D9822B", ls=":", lw=1.8, label=f"Best $\\nu = {best_nu:.1e}$")
+axes[0].set(xlabel=r"$\log_{10}(\nu)$", ylabel="MSE", title="Validation Analysis over $L_2$ Penalty $\\nu$")
+axes[0].legend(frameon=False, fontsize=8.5)
+axes[0].grid(alpha=0.25)
+
+axes[1].scatter(X_tr, Y_tr, color="#5F6B73", s=24, alpha=0.65, label="Train")
+axes[1].scatter(X_va, Y_va, color="#D9822B", s=34, marker="^", label="Validation")
+axes[1].plot(grid, f_sin(grid[:, 0]), "k--", lw=1.5, label="True $f(x)$")
+axes[1].plot(grid, eval_net(fits[nus[0]]), color="#9AA5AE", lw=1.3, label=f"Under-regularised ($\\nu={nus[0]:.0e}$)")
+axes[1].plot(grid, eval_net(fits[best_nu]), color="#722A82", lw=2.4, label=f"Optimal ($\\nu={best_nu:.1e}$)")
+axes[1].plot(grid, eval_net(fits[nus[-1]]), color="#1B7A78", lw=1.6, ls="-.", label=f"Over-regularised ($\\nu={nus[-1]:.1f}$)")
+axes[1].set(xlabel="$x$", ylabel="$y$", title="Fitted (10)-Network Response Curves")
+axes[1].legend(frameon=False, fontsize=7.5)
+axes[1].grid(alpha=0.25)
+
+plt.tight_layout()
+plt.show()
+```
+
+### "Under the Hood": Inspecting Hidden-Layer Activations
+
+What is a neural network actually doing geometrically? By evaluating each individual hidden node $a_j^{(1)}(\mathbf{x})$ across a 2D input lattice, we can see how each node acts as a smooth soft-hyperplane basis function whose linear combination carves out a non-linear decision boundary!
+
+```{python}
+#| label: fig-under-the-hood
+#| fig-cap: "Visualising 'under the hood' of a (4)-network trained on two moons: the 4 hidden tanh units learn oriented ridge features that combine into the curved posterior surface."
 
 import numpy as np
 import matplotlib.pyplot as plt
 from sklearn.datasets import make_moons
 from sklearn.neural_network import MLPClassifier
 from sklearn.preprocessing import StandardScaler
-from sklearn.pipeline import make_pipeline
 
-X, y = make_moons(n_samples=350, noise=0.20, random_state=2027)
-mlp = make_pipeline(
-    StandardScaler(),
-    MLPClassifier(hidden_layer_sizes=(32, 16), activation="relu", alpha=1e-2, max_iter=1000, random_state=2027)
-).fit(X, y)
+X_m, y_m = make_moons(n_samples=300, noise=0.18, random_state=2027)
+scaler = StandardScaler().fit(X_m)
+X_ms = scaler.transform(X_m)
 
-xx, yy = np.meshgrid(np.linspace(X[:, 0].min() - 0.5, X[:, 0].max() + 0.5, 220),
-                     np.linspace(X[:, 1].min() - 0.5, X[:, 1].max() + 0.5, 220))
-Z = mlp.predict_proba(np.c_[xx.ravel(), yy.ravel()])[:, 1].reshape(xx.shape)
+mlp = MLPClassifier(hidden_layer_sizes=(4,), activation="tanh", solver="lbfgs", alpha=1e-2, max_iter=2000, random_state=2027).fit(X_ms, y_m)
 
-fig, ax = plt.subplots(figsize=(7.2, 4.3))
-cf = ax.contourf(xx, yy, Z, levels=20, cmap="Purples", alpha=0.8)
-ax.contour(xx, yy, Z, levels=[0.5], colors="#D9822B", linewidths=2.2)
-ax.scatter(X[y == 0, 0], X[y == 0, 1], color="#1B7A78", edgecolor="white", s=34, label="Class 0")
-ax.scatter(X[y == 1, 0], X[y == 1, 1], color="#4A1B55", edgecolor="white", s=34, label="Class 1")
-ax.set(xlabel="$x_1$", ylabel="$x_2$", title="MLP Posterior Probability Surface & Decision Boundary")
-ax.legend(frameon=False)
-plt.colorbar(cf, ax=ax, label=r"$\hat{P}(Y = 1 \mid \mathbf{x})$")
+gx = np.linspace(X_ms[:, 0].min() - 0.5, X_ms[:, 0].max() + 0.5, 160)
+gy = np.linspace(X_ms[:, 1].min() - 0.5, X_ms[:, 1].max() + 0.5, 160)
+XX, YY = np.meshgrid(gx, gy)
+G = np.c_[XX.ravel(), YY.ravel()]
+
+H1 = np.tanh(G @ mlp.coefs_[0] + mlp.intercepts_[0])
+P_out = mlp.predict_proba(G)[:, 1].reshape(XX.shape)
+
+fig, axes = plt.subplots(1, 5, figsize=(10.5, 2.4))
+for j in range(4):
+    axes[j].contourf(XX, YY, H1[:, j].reshape(XX.shape), levels=15, cmap="Purples")
+    axes[j].set_title(f"Hidden Node $a^{{(1)}}_{j+1}$", fontsize=8.5)
+    axes[j].set_xticks([]); axes[j].set_yticks([])
+
+axes[4].contourf(XX, YY, P_out, levels=15, cmap="Purples")
+axes[4].contour(XX, YY, P_out, levels=[0.5], colors="#D9822B", linewidths=1.8)
+axes[4].scatter(X_ms[y_m == 0, 0], X_ms[y_m == 0, 1], color="#1B7A78", s=8, alpha=0.7)
+axes[4].scatter(X_ms[y_m == 1, 0], X_ms[y_m == 1, 1], color="#4A1B55", s=8, alpha=0.7)
+axes[4].set_title("Output $\\hat{P}(Y=1\\mid\\mathbf{x})$", fontsize=8.5)
+axes[4].set_xticks([]); axes[4].set_yticks([])
+
 plt.tight_layout()
 plt.show()
 ```
 
+### Beyond MLPs & Practical Guidance (ISLP §10.3–10.8)
+
+- **CNNs** apply shared local convolutional filters for images and spatial grids; **RNNs / Transformers** capture sequential structure in text and financial time series.
+- **Double Descent:** Test error can peak near the interpolation threshold ($|\boldsymbol{\theta}| \approx N$) and descend a second time in the over-parameterised regime under minimum-norm SGD.
+- **CBMI Tabular Advice:** On structured tabular banking, credit, and actuarial datasets of moderate size, always benchmark neural networks honestly against regularised GLMs, GAMs, and Gradient Boosted Trees (XGBoost/LightGBM).
+
 ## Homework Exercises
 
-1. Derive the exact backpropagation equations for a single-hidden-layer MLP with ReLU hidden units and binary cross-entropy loss.
-2. Compare test accuracy and training loss curves in PyTorch (`torch.nn`) across dropout rates $p \in \{0.0, 0.2, 0.5\}$ and weight decay $\lambda \in \{0, 10^{-3}, 10^{-2}\}$.
+1. **PLA & Pocket Algorithm:** Implement both standard PLA and the Pocket Algorithm in Python on a non-separable 2D classification dataset; plot the misclassification trajectory over $1000$ steps and compare the pocket decision boundary against logistic regression.
+2. **Analytic Backpropagation:** For a network with $p = 2$ inputs, one hidden layer of $d_1 = 2$ logistic nodes, and a single linear output under $C = \frac{1}{2}(y - a_1^{(2)})^2$, derive $\frac{\partial C}{\partial w_{12}^{(1)}}$ explicitly by hand.
+3. **Gradient Testing:** Extend `forward_and_backprop()` above to a two-hidden-layer $(m, m)$-network with binary Cross-Entropy loss and verify all gradients against central differences (`h = 1e-6`).
+4. **Under the Hood:** Fit a $(6, 2)$-network with `tanh` vs. `relu` hidden activations on a non-linear 2D dataset and plot the activation surfaces of all 6 first-layer nodes and both second-layer nodes to interpret how the network transforms the feature space.
