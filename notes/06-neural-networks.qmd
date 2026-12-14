@@ -627,6 +627,167 @@ $$
 - **Train vs. Eval Mode:** During training, $\mu_{\mathcal{B}}$ and $\sigma_{\mathcal{B}}^2$ come from the mini-batch (adding mild regularising noise); at inference time (`model.eval()`), fixed exponential moving averages are used so predictions are deterministic.
 - **Layer Normalisation:** Normalises across the *feature dimension* of each single observation rather than across the batch—the standard choice in Transformers and recurrent/sequential models where batch size or sequence length varies.
 
+### Convolutional Neural Networks (CNNs) {#sec-cnn}
+
+Flattening a high-resolution image (e.g., $224 \times 224 \times 3 = 150{,}528$ inputs) into a dense MLP destroys 2D spatial structure and explodes parameter counts. **Convolutional Neural Networks (CNNs)** [@lecun2015deeplearning; @krizhevsky2012alexnet; @simonyan2015vgg; @james2023islp] exploit **local connectivity**, **parameter sharing**, and **translation equivariance**.
+
+Given an input tensor $\mathbf{I} \in \mathbb{R}^{H_{\text{in}} \times W_{\text{in}} \times C_{\text{in}}}$ and $C_{\text{out}}$ learnable filters (kernels) $\mathbf{K}^{(m)} \in \mathbb{R}^{K_h \times K_w \times C_{\text{in}}}$ with stride $S$ and zero-padding $P$:
+
+$$
+(\mathbf{I} * \mathbf{K}^{(m)})_{i, j}
+= b_m + \sum_{c=1}^{C_{\text{in}}} \sum_{u=0}^{K_h - 1} \sum_{v=0}^{K_w - 1}
+I_{S\cdot i + u,\; S\cdot j + v,\; c}\, K^{(m)}_{u, v, c},
+\qquad m = 1, \dots, C_{\text{out}}.
+$$
+
+- **Output Spatial Dimensions:**
+  $$
+  H_{\text{out}} = \left\lfloor \frac{H_{\text{in}} + 2P - K_h}{S} \right\rfloor + 1, \qquad
+  W_{\text{out}} = \left\lfloor \frac{W_{\text{in}} + 2P - K_w}{S} \right\rfloor + 1.
+  $$
+- **Parameter Sharing:** The layer uses only $(K_h K_w C_{\text{in}} + 1)C_{\text{out}}$ parameters regardless of image size $H_{\text{in}} \times W_{\text{in}}$.
+- **Pooling Layers:** $2 \times 2$ **Max Pooling** (or Average Pooling) downsamples each feature map spatially, providing local translation invariance and enlarging the **receptive field** of deeper layers.
+- **Canonical CNN Hierarchy:** Repeated `Conv → BatchNorm → ReLU → Pool` blocks extract low-level edges $\to$ textures $\to$ object parts, followed by Global Average Pooling (or Flatten) and a final Linear + Softmax classification head (e.g., LeNet, AlexNet, VGG, ResNet).
+
+```{python}
+#| label: fig-cnn-filters
+#| fig-cap: "2D convolutional feature maps (vertical edge, horizontal edge) and 2x2 Max Pooling applied to a synthetic digit image, demonstrating local receptive fields and spatial downsampling."
+
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.signal import correlate2d
+
+# Construct a crisp 16x16 synthetic digit '7' image
+img = np.zeros((16, 16))
+img[2:4, 3:13] = 1.0
+for r in range(4, 14):
+    c = int(round(12 - 0.7 * (r - 3)))
+    img[r, max(2, c - 1):min(14, c + 1)] = 1.0
+
+K_vert = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], dtype=float)
+K_horiz = K_vert.T
+
+fm_vert = np.maximum(0.0, correlate2d(img, K_vert, mode="same"))
+fm_horiz = np.maximum(0.0, correlate2d(img, K_horiz, mode="same"))
+
+# 2x2 Max Pooling on vertical edge map
+pooled = fm_vert.reshape(8, 2, 8, 2).max(axis=(1, 3))
+
+fig, axes = plt.subplots(1, 4, figsize=(9.6, 2.7))
+panels = [
+    (img, "Input Image ($16\\times 16$)"),
+    (fm_horiz, "Horizontal Edge + ReLU"),
+    (fm_vert, "Vertical Edge + ReLU"),
+    (pooled, "2×2 Max Pool ($8\\times 8$)"),
+]
+for ax, (mat, title) in zip(axes, panels):
+    ax.imshow(mat, cmap="Purples")
+    ax.set_title(title, fontsize=8.5)
+    ax.set_xticks([]); ax.set_yticks([])
+
+plt.tight_layout()
+plt.show()
+```
+
+### Recurrent Neural Networks (RNNs), LSTMs & GRUs {#sec-rnn}
+
+For ordered, variable-length sequences $\mathbf{x}_1, \mathbf{x}_2, \dots, \mathbf{x}_T$—such as financial return series, monthly customer payment histories, actuarial claims sequences, or text—**Recurrent Neural Networks (RNNs)** maintain a hidden state $\mathbf{h}_t \in \mathbb{R}^{d_h}$ that summarises past context using weights **shared across every time step** [@james2023islp; @mit6s191]:
+
+$$
+\mathbf{h}_t = \tanh\!\big(\mathbf{W}_{xh}\mathbf{x}_t + \mathbf{W}_{hh}\mathbf{h}_{t-1} + \mathbf{b}_h\big), \qquad
+\hat{\mathbf{y}}_t = \sigma_{\text{out}}\!\big(\mathbf{W}_{hy}\mathbf{h}_t + \mathbf{b}_y\big), \qquad
+\mathbf{h}_0 = \mathbf{0}.
+$$
+
+#### Backpropagation Through Time (BPTT) & Vanishing/Exploding Gradients
+
+Unrolling the recurrence over $T$ steps applies the chain rule across time (**BPTT**). The sensitivity of state $\mathbf{h}_T$ to an earlier state $\mathbf{h}_t$ involves a product of $T - t$ Jacobians:
+
+$$
+\frac{\partial \mathbf{h}_T}{\partial \mathbf{h}_t}
+= \prod_{k=t+1}^{T} \operatorname{diag}\!\big(1 - \mathbf{h}_k^2\big)\,\mathbf{W}_{hh}.
+$$
+
+- If the largest singular value $\sigma_{\max}(\mathbf{W}_{hh}) < 1$, gradients **vanish exponentially** with lag $T - t$, preventing vanilla RNNs from learning long-range dependencies.
+- If $\sigma_{\max}(\mathbf{W}_{hh}) > 1$, gradients **explode** (handled in practice via **gradient norm clipping**, $\|\mathbf{g}\|_2 \le c$).
+
+#### Long Short-Term Memory (LSTM) & Gated Recurrent Units (GRUs)
+
+**LSTMs** [@hochreiter1997lstm] solve vanishing gradients by introducing a dedicated **cell-state memory highway** $\mathbf{c}_t$ regulated by three sigmoid gates—Forget ($\mathbf{f}_t$), Input ($\mathbf{i}_t$), and Output ($\mathbf{o}_t$):
+
+$$
+\begin{aligned}
+\mathbf{f}_t &= \sigma(\mathbf{W}_f [\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_f), &
+\mathbf{i}_t &= \sigma(\mathbf{W}_i [\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_i), \\
+\tilde{\mathbf{c}}_t &= \tanh(\mathbf{W}_c [\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_c), &
+\mathbf{c}_t &= \mathbf{f}_t \odot \mathbf{c}_{t-1} + \mathbf{i}_t \odot \tilde{\mathbf{c}}_t, \\
+\mathbf{o}_t &= \sigma(\mathbf{W}_o [\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_o), &
+\mathbf{h}_t &= \mathbf{o}_t \odot \tanh(\mathbf{c}_t).
+\end{aligned}
+$$
+
+Because $\frac{\partial \mathbf{c}_t}{\partial \mathbf{c}_{t-1}} \approx \operatorname{diag}(\mathbf{f}_t)$, setting forget gates near $1$ allows gradients to flow uninterrupted across dozens of time steps—the temporal analogue of a ResNet skip connection! **GRUs** streamline this mechanism into two gates (reset & update) with fewer parameters.
+
+```{python}
+#| label: fig-rnn-bptt
+#| fig-cap: "Left: BPTT gradient magnitude across sequence lag showing exponential vanishing/exploding in vanilla RNNs versus stable long-range gradient flow along an LSTM cell-state highway. Right: Hidden-state dynamics of a recurrent cell tracking a regime-switching financial series."
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(2027)
+lags = np.arange(0, 31)
+
+# Left panel: Gradient propagation across lag T - t
+d_h = 16
+U, _, Vt = np.linalg.svd(rng.normal(size=(d_h, d_h)))
+W_vanish = 0.80 * (U @ Vt)
+W_explode = 1.18 * (U @ Vt)
+
+g_v, g_e, g_lstm = np.ones(d_h) / np.sqrt(d_h), np.ones(d_h) / np.sqrt(d_h), np.ones(d_h) / np.sqrt(d_h)
+n_v, n_e, n_lstm = [1.0], [1.0], [1.0]
+for _ in range(30):
+    g_v = 0.85 * (W_vanish.T @ g_v)
+    g_e = 0.95 * (W_explode.T @ g_e)
+    g_lstm = 0.96 * g_lstm  # forget gate f_t ~ 0.96
+    n_v.append(np.linalg.norm(g_v))
+    n_e.append(np.linalg.norm(g_e))
+    n_lstm.append(np.linalg.norm(g_lstm))
+
+# Right panel: Recurrent hidden state tracking a regime-switching series
+T = 80
+t = np.arange(T)
+x_seq = np.concatenate([
+    rng.normal(0.0, 0.25, 30),
+    rng.normal(1.6, 0.35, 25),
+    rng.normal(-0.8, 0.30, 25),
+])
+h_fast, h_slow = np.zeros(T), np.zeros(T)
+for k in range(1, T):
+    h_fast[k] = np.tanh(0.8 * x_seq[k] + 0.35 * h_fast[k - 1])
+    h_slow[k] = np.tanh(0.25 * x_seq[k] + 0.85 * h_slow[k - 1])
+
+fig, axes = plt.subplots(1, 2, figsize=(9.4, 3.8))
+axes[0].semilogy(lags, n_e, "-.", color="#D9822B", lw=2.0, label="Vanilla RNN ($\\sigma_{\\max} > 1$: exploding)")
+axes[0].semilogy(lags, n_lstm, "-", color="#722A82", lw=2.4, label="LSTM Cell Highway ($f_t \\approx 0.96$)")
+axes[0].semilogy(lags, n_v, "--", color="#1B7A78", lw=2.0, label="Vanilla RNN ($\\sigma_{\\max} < 1$: vanishing)")
+axes[0].set(xlabel="Sequence Lag $T - t$", ylabel=r"Gradient Norm $\|\partial \mathbf{h}_T / \partial \mathbf{h}_t\|_2$",
+            title="BPTT Gradient Flow: Vanilla RNN vs. LSTM")
+axes[0].legend(frameon=False, fontsize=8)
+axes[0].grid(alpha=0.25)
+
+axes[1].plot(t, x_seq, color="#9AA5AE", lw=1.1, alpha=0.8, label="Input sequence $x_t$")
+axes[1].plot(t, h_fast, color="#1B7A78", lw=1.8, label="Short-memory unit ($w_{hh}=0.35$)")
+axes[1].plot(t, h_slow, color="#722A82", lw=2.3, label="Long-memory unit ($w_{hh}=0.85$)")
+axes[1].set(xlabel="Time Step $t$", ylabel="Value / Hidden State $h_t$",
+            title="RNN Hidden-State Memory on Regime-Switching Series")
+axes[1].legend(frameon=False, fontsize=8)
+axes[1].grid(alpha=0.25)
+
+plt.tight_layout()
+plt.show()
+```
+
 ### Residual Connections (ResNets) & Self-Attention (Transformers)
 
 - **Residual Blocks** [@he2016resnet]: Rather than learning a direct mapping $\mathcal{H}(\mathbf{x})$, stack layers to learn a **residual** $\mathcal{F}(\mathbf{x}) = \mathcal{H}(\mathbf{x}) - \mathbf{x}$ with an identity shortcut:

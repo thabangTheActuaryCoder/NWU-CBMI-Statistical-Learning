@@ -303,7 +303,68 @@
 \end{frame}
 
 % -------------------------------------------------------------------------
-\begin{frame}[t]{Residual Connections (ResNets), CNNs \& Self-Attention \hfill \islpref{MIT 6.S191 · CS231n}}
+\begin{frame}[t]{Convolutional Neural Networks (CNNs) \hfill \islpref{ISLP §10.3 · CS231n}}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      Flattening images into dense MLPs destroys 2D locality and explodes parameter counts. CNNs enforce \alert{local connectivity} and \alert{parameter sharing}:
+      \[
+        (\mathbf{I} * \mathbf{K}^{(m)})_{i,j} = b_m + \sum_{c,u,v} I_{S i+u,\, S j+v,\, c}\, K^{(m)}_{u,v,c}.
+      \]
+      \textbf{Output spatial size (padding $P$, stride $S$, kernel $K$):}
+      \[
+        H_{\text{out}} = \left\lfloor \frac{H_{\text{in}} + 2P - K}{S} \right\rfloor + 1.
+      \]
+      \textbf{Parameters:} only $(K_h K_w C_{\text{in}} + 1)C_{\text{out}}$ regardless of $H_{\text{in}}\times W_{\text{in}}$!
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{block}{Canonical CNN Hierarchy}
+        \small
+        \texttt{Conv $\to$ BatchNorm $\to$ ReLU $\to$ MaxPool} repeated $\to$ \texttt{GAP/Flatten $\to$ Softmax}.
+        \begin{itemize}
+          \item \textbf{Early layers}: edges, orientations, colour blobs.
+          \item \textbf{Deeper layers}: textures, parts, semantic objects via expanding \alert{receptive field}.
+          \item \textbf{Pooling ($2\times 2$ max)}: spatial downsampling + local translation invariance.
+          \item Landmarks: LeNet $\to$ AlexNet $\to$ VGG $\to$ ResNet.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Recurrent Neural Networks (RNNs), BPTT \& LSTMs \hfill \islpref{ISLP §10.5 · MIT 6.S191}}
+  \begin{columns}[T]
+    \begin{column}{0.50\textwidth}
+      For ordered sequences $\vx_1,\dots,\vx_T$ (financial time series, transaction logs, claims, text), an RNN shares weights across time:
+      \[
+        \bm{h}_t = \tanh(\vW_{xh}\vx_t + \vW_{hh}\bm{h}_{t-1} + \vb_h), \quad
+        \hat{\vy}_t = \sigma_{\text{out}}(\vW_{hy}\bm{h}_t + \vb_y).
+      \]
+      \textbf{Backpropagation Through Time (BPTT):}
+      \[
+        \frac{\partial \bm{h}_T}{\partial \bm{h}_t} = \prod_{k=t+1}^{T} \operatorname{diag}(1 - \bm{h}_k^2)\,\vW_{hh}.
+      \]
+      \alert{Vanishing} if $\sigma_{\max}(\vW_{hh}) < 1$; \alert{exploding} if $> 1$ (use \textbf{gradient clipping}).
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \begin{block}{LSTM Cell-State Highway (Hochreiter \& Schmidhuber, 1997)}
+        \small
+        Forget ($\bm{f}_t$), Input ($\bm{i}_t$), and Output ($\bm{o}_t$) gates regulate a persistent memory cell $\bm{c}_t$:
+        \[
+          \bm{c}_t = \bm{f}_t \odot \bm{c}_{t-1} + \bm{i}_t \odot \tilde{\bm{c}}_t, \qquad
+          \bm{h}_t = \bm{o}_t \odot \tanh(\bm{c}_t).
+        \]
+        \begin{itemize}
+          \item Additive path $\bm{f}_t \odot \bm{c}_{t-1}$ preserves long-range gradients across time (temporal ResNet!).
+          \item \textbf{GRU}: streamlined 2-gate variant (reset \& update).
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Residual Connections (ResNets) \& Self-Attention \hfill \islpref{MIT 6.S191 · CS231n}}
   \begin{columns}[T]
     \begin{column}{0.48\textwidth}
       \begin{block}{Residual Blocks (He et al., 2016)}
