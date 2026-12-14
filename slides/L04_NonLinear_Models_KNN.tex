@@ -1,0 +1,284 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage{nwu-cbmi-beamer}
+
+\setlecturefooter{Lecture 4: Non-Linear Models \& K-Nearest Neighbours}
+
+\begin{document}
+
+\nwutitleframe
+  {SECTION A \quad|\quad LECTURE 4 OF 7}
+  {Moving Beyond Linearity:\\Splines, GAMs \& $K$-Nearest Neighbours}
+  {Polynomials, piecewise splines, Generalised Additive Models, and local non-parametric learning}
+  {James, Witten, Hastie, Tibshirani \& Taylor (2023), \emph{ISLP}, Chapter 7 \& §3.5}
+  {BSc Honours BMI / Risk Analytics / Data Science \quad|\quad Statistical Learning with Python}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Lecture roadmap \& learning outcomes}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \textbf{Learning outcomes.} After this lecture you should be able to:
+      \begin{itemize}
+        \item extend linear and logistic models via \alert{basis expansions} $b_1(x), \dots, b_K(x)$;
+        \item construct \alert{regression splines, natural cubic splines}, and \alert{smoothing splines};
+        \item formulate \alert{Generalised Additive Models (GAMs)} that preserve interpretability while capturing nonlinearity;
+        \item apply \alert{$K$-Nearest Neighbours (KNN)} and diagnose the \alert{curse of dimensionality}.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{block}{ISLP \& course alignment}
+        \small
+        \textbf{ISLP Ch.~7}: Moving Beyond Linearity (§7.1--7.8)\\[3pt]
+        \textbf{ISLP §3.5}: Comparison of Linear Regression with KNN\\[3pt]
+        \textbf{Python stack}: \texttt{ISLP.models}, \texttt{statsmodels}, \texttt{pygam}, \texttt{sklearn.neighbors}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\sectiondivider{1. Basis Expansions, Splines \& GAMs}{Local smoothness without global Runge oscillations \quad \islpref{ISLP §7.1--7.7}}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Polynomials, step functions \& general basis expansions \hfill \islpref{ISLP §7.1--7.3}}
+  A general \alert{basis expansion} replaces $x$ by fixed known transformations $b_1(x), \dots, b_K(x)$:
+  \[
+    y_i = \beta_0 + \beta_1 b_1(x_i) + \beta_2 b_2(x_i) + \dots + \beta_K b_K(x_i) + \varepsilon_i.
+  \]
+  Crucially, the model remains \textbf{linear in the parameters $\vbeta$}, so OLS/MLE inference still applies!
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Polynomial basis:} $b_j(x) = x^j$, $j = 1,\dots,d$.
+      \begin{itemize}
+        \item Easy to fit for both regression and logistic classification ($\operatorname{logit} p(x) = \sum_{j=0}^d \beta_j x^j$).
+        \item \alert{Pitfall}: high-degree ($d > 4$) global polynomials oscillate wildly near boundaries (\textbf{Runge's phenomenon}).
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{Step functions:} partition $X$ at cutpoints $c_1, \dots, c_K$:
+      \[
+        b_j(x) = \mathbf{1}(c_j \le x < c_{j+1}).
+      \]
+      \begin{itemize}
+        \item Widely used in actuarial \& credit scorecards (age bands, duration buckets).
+        \item \alert{Pitfall}: artificial jump discontinuities at bin edges; misses smooth trends unless many bins are used.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Regression splines \& natural cubic splines \hfill \islpref{ISLP §7.4}}
+  Fit low-degree (usually cubic, $d=3$) polynomials piecewise between $K$ interior \alert{knots} $\xi_1 < \dots < \xi_K$, enforcing continuity of $f, f', f''$ at each knot.
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \begin{block}{Truncated Power Basis (Cubic Spline)}
+        \[
+          f(x) = \beta_0 + \beta_1 x + \beta_2 x^2 + \beta_3 x^3 + \sum_{k=1}^{K} \theta_k (x - \xi_k)_+^3,
+        \]
+        where $(u)_+ = \max(u, 0)$. Uses $K + 4$ degrees of freedom (only $K + 1$ beyond a global cubic).
+      \end{block}
+      \textbf{Natural Cubic Spline:} adds linear boundary constraints ($f''(x) = 0$ for $x < \xi_1$ and $x > \xi_K$), saving 4 df and \alert{eliminating wide boundary confidence bands}.
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \centering
+      \begin{tikzpicture}
+        \begin{axis}[
+          width=6.2cm, height=4.4cm,
+          xlabel={\scriptsize Predictor $x$},
+          ylabel={\scriptsize $\hat{f}(x)$},
+          xmin=0, xmax=10, ymin=-2.2, ymax=3.2,
+          xtick={3,7}, xticklabels={$\xi_1$,$\xi_2$},
+          ytick=\empty, axis lines=left,
+          legend style={font=\tiny,at={(0.03,0.97)},anchor=north west,draw=none,fill=none}
+        ]
+          \draw[dashed,nwugrey!70] (axis cs:3,-2.2) -- (axis cs:3,3.2);
+          \draw[dashed,nwugrey!70] (axis cs:7,-2.2) -- (axis cs:7,3.2);
+          \addplot[nwupurple,very thick,domain=0:10,samples=80] {0.6*sin(deg(0.65*x)) + 0.15*x - 0.1};
+          \addlegendentry{Natural spline (linear tails)}
+          \addplot[accent,thick,dashed,domain=0:10,samples=80] {0.6*sin(deg(0.65*x)) + 0.15*x - 0.1 + 0.018*(x-5)^3 - 0.002*(x-5)^4};
+          \addlegendentry{Unconstrained poly (tail swing)}
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Smoothing splines \& Generalised Additive Models \hfill \islpref{ISLP §7.5 \& §7.7}}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Smoothing Splines}
+        Minimise penalised RSS over all twice-differentiable functions $g$:
+        \[
+          \min_{g}\; \sum_{i=1}^{n}\bigl(y_i - g(x_i)\bigr)^2 + \lambda \int g''(t)^2\,dt.
+        \]
+      \end{block}
+      \begin{itemize}
+        \item Exact minimiser is a \alert{natural cubic spline with knots at every unique $x_i$}!
+        \item $\lambda = 0 \Rightarrow$ interpolating spline; $\lambda \to \infty \Rightarrow$ OLS straight line.
+        \item Effective df $\mathrm{df}_\lambda = \operatorname{tr}(\bm{S}_\lambda)$ tuned via LOOCV/GCV.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Generalised Additive Models (GAMs)}
+        Extend additively to $p$ predictors (regression or GLM link $g$):
+        \[
+          g\bigl(\E[Y \mid \vx]\bigr) = \beta_0 + f_1(x_1) + f_2(x_2) + \dots + f_p(x_p).
+        \]
+      \end{block}
+      \begin{itemize}
+        \item[$+$] Each $f_j(x_j)$ can be a spline, step function, or linear term --- \alert{inspectable partial-effect plots}!
+        \item[$+$] Widely used in actuarial pricing and credit risk (transparent nonlinearity).
+        \item[$-$] Additive by default: interactions must be added explicitly (e.g.\ $f_{jk}(x_j, x_k)$).
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\sectiondivider{2. $K$-Nearest Neighbours (KNN)}{Local non-parametric estimation and the curse of dimensionality \quad \islpref{ISLP §2.2 \& §3.5}}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{KNN for regression \& classification \hfill \islpref{ISLP §2.2.3 \& §3.5}}
+  Given a test point $\vx_0$, identify the set $\mathcal{N}_0$ of the $K$ closest training points under distance $d(\vx_i, \vx_0)$ (usually Euclidean after standardisation):
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{KNN Regression}
+        \[
+          \hat{f}(\vx_0) = \frac{1}{K}\sum_{i \in \mathcal{N}_0} y_i.
+        \]
+      \end{block}
+      \begin{block}{KNN Classification}
+        \[
+          \hat{\Pr}(Y = j \mid \vx_0) = \frac{1}{K}\sum_{i \in \mathcal{N}_0} \mathbf{1}(y_i = j),
+        \]
+        assigning $\vx_0$ to the majority class.
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{Role of $K$ (Bias--Variance dial):}
+      \begin{itemize}
+        \item \textbf{Small $K$ ($K=1$)}: very flexible, zero training error, low bias, \alert{high variance} (jagged boundaries).
+        \item \textbf{Large $K$ ($K \to n$)}: smooth boundary, low variance, \alert{high bias} (approaches global mean / majority class).
+        \item Complexity is inversely related to $K$: effective degrees of freedom $\approx n/K$.
+        \item \textbf{Feature scaling is essential}: unscaled features (e.g.\ income in Rands vs.\ age in years) dominate $d(\vx_i, \vx_0)$.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{The Curse of Dimensionality \hfill \islpref{ISLP §3.5}}
+  Why does KNN deteriorate rapidly as the number of predictors $p$ grows?
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      Suppose points are uniformly distributed on $[0, 1]^p$. To capture a fraction $r = 0.10$ of the volume around $\vx_0$, a hypercube must have edge length:
+      \[
+        e_p(r) = r^{1/p}.
+      \]
+      \begin{itemize}
+        \item $p = 1$: $e_1(0.1) = 0.10$ (truly local!).
+        \item $p = 10$: $e_{10}(0.1) = 0.1^{0.1} \approx \alert{0.794}$ --- spans 79\% of every coordinate range!
+        \item $p = 50$: $e_{50}(0.1) \approx \alert{0.955}$ --- ``nearest'' neighbours are no longer near!
+      \end{itemize}
+      \vspace{2pt}
+      {\small\textbf{Takeaway:} Parametric models, regularisation, and GAMs beat KNN sharply once $p \gtrsim 5$--$10$ unless $n$ is huge.}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \centering
+      \begin{tikzpicture}
+        \begin{axis}[
+          width=6.2cm, height=4.5cm,
+          xlabel={\scriptsize Dimension $p$},
+          ylabel={\scriptsize Edge length $e_p(0.1) = 0.1^{1/p}$},
+          xmin=1, xmax=30, ymin=0, ymax=1.05,
+          grid=major, grid style={black!10},
+          axis lines=left
+        ]
+          \addplot[nwupurple,very thick,domain=1:30,samples=60] {0.1^(1/x)};
+          \addplot[dashed,accent,domain=1:30] {1.0};
+          \node[font=\tiny,text=nwudark] at (axis cs:18,0.75) {Nearly full range};
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t,fragile]{Python application: Natural Splines \& GAMs on \texttt{Wage} \hfill \pybadge{ISLP §7.8}}
+  Fitting a natural cubic spline via \texttt{ISLP.models.ns} and comparing with a \texttt{LinearGAM}:
+  \begin{pythoncode}
+import statsmodels.api as sm
+from ISLP import load_data
+from ISLP.models import ModelSpec as MS, ns
+from pygam import LinearGAM, s, f
+
+wage = load_data("Wage")
+
+# 1. Natural cubic spline (df=4) on age + linear year in statsmodels
+design = MS(["year", ns("age", df=4)]).fit(wage)
+X = design.transform(wage)
+spline_fit = sm.OLS(wage["wage"], X).fit()
+print(f"Natural Spline R^2 = {spline_fit.rsquared:.4f}")
+
+# 2. Generalised Additive Model (smoothing splines + factor education)
+X_gam = wage[["year", "age"]].copy()
+X_gam["edu_code"] = wage["education"].cat.codes
+gam = LinearGAM(s(0, n_splines=6) + s(1, n_splines=10) + f(2)).gridsearch(
+    X_gam.to_numpy(), wage["wage"].to_numpy()
+)
+print(f"GAM pseudo-R^2 = {gam.statistics_['pseudo_r2']['explained_deviance']:.4f}")
+  \end{pythoncode}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t,fragile]{Python application: Tuning KNN with leak-free scaling \hfill \pybadge{scikit-learn}}
+  Selecting optimal $K$ via 10-fold CV on the \texttt{Auto} dataset (and checking sensitivity to scaling):
+  \begin{pythoncode}
+from ISLP import load_data
+from sklearn.model_selection import GridSearchCV, KFold
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.neighbors import KNeighborsRegressor
+
+auto = load_data("Auto")
+X = auto[["horsepower", "weight", "displacement", "acceleration"]]
+y = auto["mpg"]
+
+pipe = make_pipeline(StandardScaler(), KNeighborsRegressor())
+grid = GridSearchCV(
+    pipe,
+    param_grid={"kneighborsregressor__n_neighbors": range(1, 31)},
+    cv=KFold(n_splits=10, shuffle=True, random_state=4026),
+    scoring="neg_mean_squared_error"
+).fit(X, y)
+
+print(f"Optimal K = {grid.best_params_['kneighborsregressor__n_neighbors']}")
+print(f"Best 10-fold CV MSE = {-grid.best_score_:.2f}")
+  \end{pythoncode}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Summary \& self-study exercises}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \textbf{Key takeaways}
+      \begin{itemize}
+        \item \alert{Natural cubic splines} deliver smooth local flexibility without global polynomial boundary blow-up.
+        \item \alert{GAMs} combine multiple nonlinear effects additively while retaining regulatory interpretability.
+        \item \alert{KNN} is simple and assumption-free, but requires strict scaling and breaks down under the \alert{curse of dimensionality}.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{block}{Recommended exercises}
+        \small
+        \begin{enumerate}
+          \item \textbf{ISLP Ch.~7}: Exercises 1, 2 (sketch smoothing spline $\hat{g}$ as $\lambda \to \infty$ for $m$-th derivative penalties), 6.
+          \item \textbf{Python lab}: On \texttt{Auto}, compare polynomial regression, natural cubic splines, GAM, and KNN via 10-fold CV MSE; test KNN with and without \texttt{StandardScaler}.
+        \end{enumerate}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\end{document}

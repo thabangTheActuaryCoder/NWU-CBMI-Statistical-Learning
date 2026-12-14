@@ -1,0 +1,33 @@
+/*-- scss:defaults --*/
+$nwu-purple-bright: #B874C9;
+$nwu-purple: #722A82;
+$nwu-teal: #38B2AC;
+$nwu-amber: #ED9B40;
+
+$primary: $nwu-purple-bright;
+$link-color: $nwu-purple-bright;
+$toc-color: $nwu-purple-bright;
+$toc-active-border: $nwu-purple-bright;
+
+/*-- scss:rules --*/
+.sidebar-logo {
+  max-width: 190px;
+  padding: 0.65rem 0.25rem;
+  filter: brightness(0) invert(1);
+}
+
+h1, h2, h3, .title {
+  color: #EADCF0;
+}
+
+.callout-note {
+  border-left-color: $nwu-purple-bright !important;
+}
+
+.callout-tip {
+  border-left-color: $nwu-teal !important;
+}
+
+.callout-important {
+  border-left-color: $nwu-amber !important;
+}

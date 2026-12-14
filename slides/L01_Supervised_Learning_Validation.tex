@@ -1,0 +1,418 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage{nwu-cbmi-beamer}
+
+\setlecturefooter{Lecture 1: Statistical Learning \& Model Validation}
+
+\begin{document}
+
+\nwutitleframe
+  {SECTION A \quad|\quad LECTURE 1 OF 7}
+  {Introduction to Statistical Learning\\\& Model Validation}
+  {Foundations of supervised learning, the bias--variance trade-off, and resampling in Python}
+  {James, Witten, Hastie, Tibshirani \& Taylor (2023), \emph{ISLP}, Chapters 2 \& 5}
+  {BSc Honours BMI / Risk Analytics / Data Science \quad|\quad Statistical Learning with Python}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Lecture roadmap \& learning outcomes}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \textbf{Learning outcomes.} After this lecture you should be able to:
+      \begin{itemize}
+        \item formulate prediction and inference problems via $Y = f(\vx) + \varepsilon$;
+        \item derive and interpret the \alert{bias--variance decomposition} of expected test MSE;
+        \item distinguish training error from test error and diagnose underfitting vs.\ overfitting;
+        \item implement \alert{$k$-fold cross-validation} and the \alert{bootstrap} in Python without data leakage.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{block}{ISLP \& course alignment}
+        \small
+        \textbf{ISLP Ch.~2}: Statistical Learning (§2.1--2.3)\\[3pt]
+        \textbf{ISLP Ch.~5}: Resampling Methods (§5.1--5.3)\\[3pt]
+        \textbf{Python stack}: \texttt{ISLP}, \texttt{numpy}, \texttt{pandas}, \texttt{scikit-learn}\\[3pt]
+        \textbf{CBMI lens}: credit scoring, insurance claims severity, churn risk
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\sectiondivider{1. The Statistical Learning Framework}{Estimating $f$, prediction vs.\ inference, and flexibility vs.\ interpretability \quad \islpref{ISLP §2.1}}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{What is statistical learning? \hfill \islpref{ISLP §2.1}}
+  Given observed training data $\mathcal{D} = \{(\vx_i, y_i)\}_{i=1}^{n}$ with $\vx_i \in \R^p$, we posit:
+  \[
+    Y = f(\vx) + \varepsilon, \qquad \E[\varepsilon \mid \vx] = 0, \quad \Var(\varepsilon \mid \vx) = \sigma_\varepsilon^2.
+  \]
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Prediction}
+        \small
+        Estimate $\hat{f}$ to produce $\hat{Y} = \hat{f}(\vx)$ accurately on unseen data.
+        \begin{itemize}
+          \item $\hat{f}$ may be treated as a black box if predictive accuracy dominates.
+          \item \emph{CBMI example}: predicting 12-month credit default or insurance lapse.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Inference}
+        \small
+        Understand \emph{how} $Y$ changes as a function of $X_1, \dots, X_p$.
+        \begin{itemize}
+          \item Which predictors matter? What is the sign, magnitude, and functional form?
+          \item \emph{CBMI example}: quantifying how debt-to-income affects PD for regulatory review.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{4pt}
+  \textbf{Key error decomposition} at a fixed test point $\vx_0$ (with $\hat{f}$ fixed):
+  \[
+    \E\!\left[(Y - \hat{Y})^2 \mid \vx_0\right]
+    = \underbrace{\bigl[f(\vx_0) - \hat{f}(\vx_0)\bigr]^2}_{\text{\alert{Reducible error}}}
+    + \underbrace{\Var(\varepsilon)}_{\text{Irreducible error }\sigma_\varepsilon^2}.
+  \]
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Parametric vs.\ non-parametric methods \& interpretability}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Parametric methods}
+      \begin{enumerate}
+        \item Assume a functional form, e.g.\ $f(\vx) = \beta_0 + \vbeta^\top \vx$.
+        \item Estimate finitely many parameters from training data (OLS, MLE).
+      \end{enumerate}
+      \begin{itemize}
+        \item[$+$] Low variance, fast, interpretable.
+        \item[$-$] High bias if the true $f$ is misspecified.
+      \end{itemize}
+      \vspace{4pt}
+      \textbf{Non-parametric methods}
+      \begin{itemize}
+        \item No rigid global form (splines, KNN, trees, neural nets).
+        \item[$+$] Can recover complex nonlinear $f$.
+        \item[$-$] Require larger $n$; risk of \alert{overfitting}.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \begin{tikzpicture}[scale=0.92,font=\scriptsize]
+        \draw[-{Stealth[length=5pt]},line width=0.8pt,nwugrey] (0,0) -- (6.2,0) node[below,yshift=-2pt] {\textbf{Flexibility}};
+        \draw[-{Stealth[length=5pt]},line width=0.8pt,nwugrey] (0,0) -- (0,4.5) node[above] {\textbf{Interpretability}};
+        \draw[dashed,nwupurple!45,line width=0.8pt] (0.7,4.1) .. controls (2.5,2.7) and (3.9,1.7) .. (5.5,0.5);
+        \node[fill=nwulight,draw=nwupurple,rounded corners=2pt,inner sep=3pt] at (1.1,3.9) {Lasso / Subset};
+        \node[fill=nwulight,draw=nwupurple,rounded corners=2pt,inner sep=3pt] at (1.8,3.2) {OLS / Logistic};
+        \node[fill=nwulight,draw=nwupurple,rounded corners=2pt,inner sep=3pt] at (2.8,2.4) {GAMs / Trees};
+        \node[fill=accent!18,draw=accent,rounded corners=2pt,inner sep=3pt] at (4.3,1.5) {Bagging / RF / GBM};
+        \node[fill=accent!18,draw=accent,rounded corners=2pt,inner sep=3pt] at (5.1,0.75) {Deep Learning};
+      \end{tikzpicture}
+      \vspace{2pt}
+      {\footnotesize\textcolor{nwugrey}{Regulated banking \& insurance settings often trade marginal AUC for auditability.}}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\sectiondivider{2. The Bias--Variance Trade-Off}{Decomposing expected test MSE and diagnosing overfitting \quad \islpref{ISLP §2.2}}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Assessing accuracy: training vs.\ test MSE \hfill \islpref{ISLP §2.2.1}}
+  In regression, accuracy is measured via Mean Squared Error:
+  \[
+    \MSE_{\text{train}} = \frac{1}{n}\sum_{i=1}^{n}\bigl(y_i - \hat{f}(\vx_i)\bigr)^2,
+    \qquad
+    \MSE_{\text{test}} = \E\!\left[\bigl(y_0 - \hat{f}(\vx_0)\bigr)^2\right].
+  \]
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{alertblock}{Fundamental pitfall}
+        \small
+        Minimising $\MSE_{\text{train}}$ does \textbf{not} guarantee small $\MSE_{\text{test}}$.
+        Increasing model flexibility monotonically decreases $\MSE_{\text{train}}$, while $\MSE_{\text{test}}$ follows a \alert{U-shape}.
+      \end{alertblock}
+      \vspace{3pt}
+      \textbf{Statistical learning vs.\ ML:}
+      \begin{itemize}
+        \item Both target generalisation error $\MSE_{\text{test}}$ (or classification error $\Pr(Y_0 \neq \hat{Y}_0)$).
+        \item Statistical learning emphasises probability models, uncertainty quantification, and variance control.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \begin{tikzpicture}
+        \begin{axis}[
+          width=6.6cm, height=4.4cm,
+          xlabel={\scriptsize Model flexibility (degrees of freedom)},
+          ylabel={\scriptsize Mean Squared Error},
+          xmin=1, xmax=10, ymin=0, ymax=10,
+          xtick=\empty, ytick=\empty,
+          axis lines=left,
+          legend style={font=\tiny,at={(0.98,0.97)},anchor=north east,draw=none,fill=none}
+        ]
+          \addplot[nwugrey,thick,domain=1:9.5,samples=50] {6.5*exp(-0.35*(x-1)) + 0.5};
+          \addlegendentry{Training MSE}
+          \addplot[nwupurple,very thick,domain=1:9.5,samples=50] {1.4 + 0.28*(x-5.2)^2 + 0.4*exp(-0.4*(x-1))};
+          \addlegendentry{Test MSE}
+          \addplot[dashed,accent,thick,domain=1:9.5] {1.2};
+          \addlegendentry{Irreducible $\sigma_\varepsilon^2$}
+          \draw[dotted,nwudark,thick] (axis cs:5.2,0) -- (axis cs:5.2,1.5) node[above,font=\tiny,text=nwudark] {opt.};
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{The Bias--Variance Decomposition \hfill \islpref{ISLP §2.2.2}}
+  Averaging over repeated training sets $\mathcal{D}$ and unseen test responses $Y_0 = f(\vx_0) + \varepsilon_0$:
+  \begin{block}{Theorem (Bias--Variance Trade-Off)}
+    \[
+      \E_{\mathcal{D}, \varepsilon_0}\!\left[\bigl(Y_0 - \hat{f}(\vx_0)\bigr)^2\right]
+      = \underbrace{\Var\!\left(\hat{f}(\vx_0)\right)}_{\text{Variance}}
+      + \underbrace{\Bigl(\E\!\left[\hat{f}(\vx_0)\right] - f(\vx_0)\Bigr)^2}_{\text{Squared Bias}}
+      + \underbrace{\Var(\varepsilon_0)}_{\sigma_\varepsilon^2}.
+    \]
+  \end{block}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Proof sketch (at fixed $\vx_0$):}
+      Write $f_0 = f(\vx_0)$, $\hat{f}_0 = \hat{f}(\vx_0)$, $\mu_0 = \E[\hat{f}_0]$:
+      \begin{align*}
+        \E[(Y_0 - \hat{f}_0)^2]
+        &= \E[(\varepsilon_0 + f_0 - \hat{f}_0)^2] \\
+        &= \sigma_\varepsilon^2 + \E[(f_0 - \mu_0 + \mu_0 - \hat{f}_0)^2] \\
+        &= \sigma_\varepsilon^2 + (f_0 - \mu_0)^2 + \E[(\hat{f}_0 - \mu_0)^2],
+      \end{align*}
+      since $\varepsilon_0 \perp \hat{f}_0$ and $\E[\mu_0 - \hat{f}_0] = 0$.
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \begin{tikzpicture}
+        \begin{axis}[
+          width=6.4cm, height=4.0cm,
+          xlabel={\scriptsize Flexibility},
+          ylabel={\scriptsize Error},
+          xmin=1, xmax=10, ymin=0, ymax=9,
+          xtick=\empty, ytick=\empty,
+          axis lines=left,
+          legend style={font=\tiny,at={(0.5,0.98)},anchor=north,legend columns=2,draw=none,fill=none}
+        ]
+          \addplot[nwuteel,thick,domain=1:9.5,samples=50] {6.8*exp(-0.55*(x-1))};
+          \addlegendentry{$\text{Bias}^2$}
+          \addplot[accent,thick,domain=1:9.5,samples=50] {0.06*(x-1)^2.1};
+          \addlegendentry{Variance}
+          \addplot[nwupurple,very thick,domain=1:9.5,samples=50] {1.1 + 6.8*exp(-0.55*(x-1)) + 0.06*(x-1)^2.1};
+          \addlegendentry{Test MSE}
+          \addplot[dashed,nwugrey,domain=1:9.5] {1.1};
+          \addlegendentry{$\sigma_\varepsilon^2$}
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Bayes optimal classifier for qualitative targets \hfill \islpref{ISLP §2.2.3}}
+  When $Y \in \{1, \dots, K\}$ is categorical, we minimise expected test error rate $\Pr(Y_0 \neq \hat{Y}_0)$:
+  \begin{block}{Bayes Classifier}
+    Assign observation $\vx_0$ to the class with highest posterior probability:
+    \[
+      \hat{y}^{\text{Bayes}}(\vx_0) = \argmax_{j \in \{1,\dots,K\}} \Pr(Y = j \mid \vX = \vx_0).
+    \]
+  \end{block}
+  \begin{itemize}
+    \item The \alert{Bayes error rate} is $1 - \E_{\vX}\!\left[\max_j \Pr(Y = j \mid \vX)\right]$ --- the classification analogue of irreducible error $\sigma_\varepsilon^2$.
+    \item In practice $\Pr(Y = j \mid \vX)$ is unknown:
+      \begin{itemize}
+        \item \textbf{Discriminative models} (logistic regression, neural nets, boosted trees) model $\Pr(Y \mid \vX)$ directly.
+        \item \textbf{Generative models} (LDA, QDA, Naive Bayes) model $f_k(\vx) = p(\vx \mid Y=k)$ and apply Bayes' theorem.
+        \item \textbf{Local non-parametric models} (KNN) estimate $\Pr(Y=j \mid \vx_0) \approx \frac{1}{K}\sum_{i \in \mathcal{N}_0} \mathbf{1}(y_i = j)$.
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\sectiondivider{3. Resampling \& Model Validation}{Validation sets, $k$-fold cross-validation, and the bootstrap \quad \islpref{ISLP Ch.~5}}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Why resampling? Validation set vs.\ $k$-fold CV \hfill \islpref{ISLP §5.1}}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Validation set approach}
+      \begin{itemize}
+        \item Randomly split $n$ observations into training (e.g.\ 70\%) and validation (30\%).
+        \item[$+$] Conceptually simple, fast.
+        \item[$-$] High variance across random splits.
+        \item[$-$] Overestimates test error because model trains on fewer observations.
+      \end{itemize}
+      \vspace{3pt}
+      \textbf{Leave-One-Out CV (LOOCV)}
+      \begin{itemize}
+        \item Set $k = n$: near-unbiased, deterministic.
+        \item For linear OLS, shortcut via leverage $h_i$:
+          \[
+            \mathrm{CV}_{(n)} = \frac{1}{n}\sum_{i=1}^{n}\left(\frac{y_i - \hat{y}_i}{1 - h_i}\right)^2.
+          \]
+        \item[$-$] High variance (folds share $n-2$ points) and expensive for general models.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{$k$-Fold Cross-Validation ($k = 5$ or $10$)} \quad $\mathrm{CV}_{(k)} = \frac{1}{k}\sum_{j=1}^{k}\MSE_j$
+      \vspace{4pt}
+      \centering
+      \begin{tikzpicture}[scale=0.73,font=\tiny]
+        \foreach \f in {1,...,5}{
+          \node[anchor=east,text=nwugrey,font=\tiny\bfseries] at (-0.1, 3.6-0.68*\f) {Fold \f};
+          \foreach \b in {1,...,5}{
+            \ifnum\b=\f
+              \fill[accent!85] (\b*1.15-1.15, 3.4-0.68*\f) rectangle (\b*1.15-0.08, 3.85-0.68*\f);
+              \node[white,font=\tiny\bfseries] at (\b*1.15-0.615, 3.625-0.68*\f) {Val};
+            \else
+              \fill[nwulight,draw=nwupurple!50] (\b*1.15-1.15, 3.4-0.68*\f) rectangle (\b*1.15-0.08, 3.85-0.68*\f);
+              \node[nwupurple] at (\b*1.15-0.615, 3.625-0.68*\f) {Train};
+            \fi
+          }
+        }
+      \end{tikzpicture}
+      \begin{block}{Bias--Variance of CV itself}
+        \footnotesize
+        $k = 5$ or $10$ empirically balances bias (trains on 80--90\% of data) and variance (less fold overlap than LOOCV).
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Data leakage \& validation best practices}
+  \begin{alertblock}{Golden Rule of Validation}
+    Every preprocessing step that learns from the data (\alert{scaling, imputation, target encoding, feature selection, SMOTE}) must be fitted \textbf{strictly inside each training fold}, never on the full dataset before splitting.
+  \end{alertblock}
+  \vspace{4pt}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Train / Validation / Test discipline}
+      \begin{itemize}
+        \item \textbf{Train}: estimate parameters $\hat{\vbeta}, \hat{\vW}$.
+        \item \textbf{CV / Validation}: tune hyperparameters ($\lambda$, tree depth, $K$).
+        \item \textbf{Hold-out Test}: locked until final model is chosen; gives unbiased generalisation report.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{Structured CBMI data splits}
+      \begin{itemize}
+        \item \textbf{Imbalanced classes}: use \texttt{StratifiedKFold} to preserve default/fraud rate per fold.
+        \item \textbf{Grouped entities}: use \texttt{GroupKFold} (same customer/policy never in both train and val).
+        \item \textbf{Time series}: use \texttt{TimeSeriesSplit} / out-of-time validation.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{The Bootstrap: quantifying estimator uncertainty \hfill \islpref{ISLP §5.2}}
+  When analytical standard errors are intractable (e.g.\ median, optimal portfolio weight $\hat{\alpha}$, tree importance), draw $B$ bootstrap samples $\mathcal{D}^{*1}, \dots, \mathcal{D}^{*B}$ of size $n$ \alert{with replacement} from $\mathcal{D}$.
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \begin{block}{Bootstrap Standard Error}
+        \small
+        \[
+          \widehat{\mathrm{SE}}_B(\hat{\alpha}) = \sqrt{\frac{1}{B-1}\sum_{r=1}^{B}\left(\hat{\alpha}^{*r} - \bar{\alpha}^*\right)^2},
+        \]
+        where $\bar{\alpha}^* = \frac{1}{B}\sum_{r=1}^{B}\hat{\alpha}^{*r}$.
+      \end{block}
+      \textbf{Portfolio risk example (ISLP §5.2):}
+      To minimise $\Var(\alpha X + (1-\alpha)Y)$,
+      \[
+        \hat{\alpha} = \frac{\hat{\sigma}_Y^2 - \hat{\sigma}_{XY}}{\hat{\sigma}_X^2 + \hat{\sigma}_Y^2 - 2\hat{\sigma}_{XY}}.
+      \]
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \textbf{Key mathematical fact:}
+      Probability that observation $i$ is \emph{excluded} from a bootstrap draw:
+      \[
+        \left(1 - \frac{1}{n}\right)^n \xrightarrow{n \to \infty} e^{-1} \approx 0.368.
+      \]
+      \begin{itemize}
+        \item About \alert{63.2\%} of unique observations appear in each draw.
+        \item The remaining \alert{36.8\%} form the \textbf{out-of-bag (OOB)} sample --- the foundation of Bagging \& Random Forests (Lecture 5).
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t,fragile]{Python application: $k$-Fold CV with Pipeline \hfill \pybadge{ISLP + scikit-learn}}
+  Evaluating polynomial degrees on the ISLP \texttt{Auto} dataset using a leak-free \texttt{Pipeline}:
+  \begin{pythoncode}
+import numpy as np
+from ISLP import load_data
+from sklearn.model_selection import KFold, cross_val_score
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+from sklearn.linear_model import LinearRegression
+
+auto = load_data("Auto")
+X = auto[["horsepower"]].to_numpy()
+y = auto["mpg"].to_numpy()
+
+cv = KFold(n_splits=10, shuffle=True, random_state=4026)
+for deg in range(1, 6):
+    pipe = make_pipeline(PolynomialFeatures(deg), StandardScaler(), LinearRegression())
+    neg_mse = cross_val_score(pipe, X, y, cv=cv, scoring="neg_mean_squared_error")
+    print(f"Degree {deg}: 10-fold CV MSE = {-neg_mse.mean():.2f} +/- {neg_mse.std():.2f}")
+  \end{pythoncode}
+  \vspace{2pt}
+  {\footnotesize\textcolor{nwugrey}{\textbf{Note:} Wrapping \texttt{PolynomialFeatures} and \texttt{StandardScaler} inside \texttt{make\_pipeline} guarantees scaling statistics are computed strictly inside each training fold.}}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t,fragile]{Python application: Bootstrap SE for portfolio allocation \hfill \pybadge{ISLP §5.3}}
+  Estimating $\widehat{\mathrm{SE}}_B(\hat{\alpha})$ on the ISLP \texttt{Portfolio} dataset ($B = 1\,000$):
+  \begin{pythoncode}
+import numpy as np
+from ISLP import load_data
+
+portfolio = load_data("Portfolio")
+rng = np.random.default_rng(4026)
+
+def alpha_hat(df, idx):
+    cov = np.cov(df.iloc[idx][["X", "Y"]].T, ddof=1)
+    return (cov[1, 1] - cov[0, 1]) / (cov[0, 0] + cov[1, 1] - 2 * cov[0, 1])
+
+n, B = len(portfolio), 1000
+boot_alphas = [alpha_hat(portfolio, rng.integers(0, n, size=n)) for _ in range(B)]
+
+print(f"Point estimate: {alpha_hat(portfolio, np.arange(n)):.4f}")
+print(f"Bootstrap SE  : {np.std(boot_alphas, ddof=1):.4f}")
+print(f"95% pct CI    : {np.percentile(boot_alphas, [2.5, 97.5])}")
+  \end{pythoncode}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Summary \& self-study exercises}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \textbf{Key takeaways}
+      \begin{itemize}
+        \item Every supervised model faces the \alert{bias--variance trade-off}: $\E[(Y_0-\hat{f}_0)^2] = \Var(\hat{f}_0) + \Bias^2(\hat{f}_0) + \sigma_\varepsilon^2$.
+        \item Never select model complexity using training error; use \alert{5- or 10-fold CV} inside a leak-free \texttt{Pipeline}.
+        \item The \alert{bootstrap} estimates sampling variability without closed-form asymptotics.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{block}{Recommended exercises}
+        \small
+        \begin{enumerate}
+          \item \textbf{ISLP Ch.~2}: Exercises 1, 3, 7.
+          \item \textbf{ISLP Ch.~5}: Exercises 2 (derive $1 - (1-1/n)^n$), 5, 8.
+          \item \textbf{Python lab}: Simulate $Y = \sin(X) + \varepsilon$ ($n=100$, $500$ runs); plot empirical $\Bias^2$, $\Var$, and test MSE vs.\ polynomial degree $d \in \{1,\dots,9\}$.
+        \end{enumerate}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\end{document}

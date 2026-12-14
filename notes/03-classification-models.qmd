@@ -1,0 +1,98 @@
+# Classification Models & Evaluation {#sec-classification}
+
+::: {.chapter-meta}
+[ISLP Ch. 4]{.nwu-pill}
+[statsmodels · scikit-learn]{.nwu-pill .nwu-pill-teal}
+[[Lecture Slides (PDF)](slides-pdf/L03_Classification_Models_Evaluation.pdf)]{.nwu-pill}
+:::
+
+When $Y \in \{0, 1, \dots, K-1\}$ is qualitative, the **Bayes classifier** minimises expected 0–1 misclassification error by assigning $\mathbf{x}$ to the class maximising the posterior probability:
+
+$$
+\hat{y}_{\text{Bayes}}(\mathbf{x}) = \arg\max_{k} \Pr(Y = k \mid \mathbf{X} = \mathbf{x}).
+$$
+
+## Logistic Regression
+
+For binary $Y \in \{0, 1\}$, logistic regression models the log-odds linearly:
+
+$$
+\log\!\left(\frac{p(\mathbf{x})}{1 - p(\mathbf{x})}\right) = \beta_0 + \boldsymbol{\beta}^\top \mathbf{x}
+\iff
+p(\mathbf{x}) = \frac{1}{1 + \exp\!\big(-(\beta_0 + \boldsymbol{\beta}^\top\mathbf{x})\big)}.
+$$
+
+Parameters are estimated by **Maximum Likelihood Estimation (MLE)**, maximising the concave log-likelihood:
+
+$$
+\ell(\beta_0, \boldsymbol{\beta}) = \sum_{i=1}^n \Big[ y_i \log p(\mathbf{x}_i) + (1 - y_i)\log\big(1 - p(\mathbf{x}_i)\big) \Big],
+$$
+
+typically solved via Iteratively Reweighted Least Squares (IRLS) or L-BFGS.
+
+## Generative Classifiers: LDA & QDA
+
+Instead of modelling $p(Y \mid \mathbf{X})$ directly, generative models specify class-conditional densities $f_k(\mathbf{x}) = p(\mathbf{x} \mid Y = k) \sim \mathcal{N}(\boldsymbol{\mu}_k, \boldsymbol{\Sigma}_k)$ and apply Bayes' theorem:
+
+- **Linear Discriminant Analysis (LDA):** Shared covariance $\boldsymbol{\Sigma}_k = \boldsymbol{\Sigma}$ produces **linear** decision boundaries via discriminant functions
+  $$
+  \delta_k(\mathbf{x}) = \mathbf{x}^\top\boldsymbol{\Sigma}^{-1}\boldsymbol{\mu}_k - \tfrac{1}{2}\boldsymbol{\mu}_k^\top\boldsymbol{\Sigma}^{-1}\boldsymbol{\mu}_k + \log \pi_k.
+  $$
+- **Quadratic Discriminant Analysis (QDA):** Class-specific covariances $\boldsymbol{\Sigma}_k$ allow **quadratic** decision boundaries at the cost of estimating more parameters.
+
+## Evaluation Metrics, ROC & Precision–Recall Curves
+
+For imbalanced datasets (e.g., credit default or fraud detection in CBMI financial analytics), raw accuracy is misleading. Evaluate classifiers across thresholds $\tau \in [0, 1]$ using:
+
+- **True Positive Rate (Recall / Sensitivity):** $\operatorname{TPR} = \frac{\text{TP}}{\text{TP} + \text{FN}}$
+- **False Positive Rate ($1 - \text{Specificity}$):** $\operatorname{FPR} = \frac{\text{FP}}{\text{FP} + \text{TN}}$
+- **Precision:** $\operatorname{PPV} = \frac{\text{TP}}{\text{TP} + \text{FP}}$
+- **ROC-AUC** and **Average Precision (PR-AUC)**
+
+```{python}
+#| label: fig-roc-pr
+#| fig-cap: "ROC and Precision–Recall curves comparing Logistic Regression, LDA, and QDA on simulated imbalanced credit-risk data."
+
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.datasets import make_classification
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LogisticRegression
+from sklearn.discriminant_analysis import LinearDiscriminantAnalysis, QuadraticDiscriminantAnalysis
+from sklearn.metrics import roc_curve, auc, precision_recall_curve, average_precision_score
+
+X, y = make_classification(
+    n_samples=1500, n_features=8, n_informative=5, n_redundant=0,
+    weights=[0.85, 0.15], class_sep=1.1, random_state=2027
+)
+X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.3, stratify=y, random_state=2027)
+
+models = {
+    "Logistic Regression": (LogisticRegression(), "#722A82"),
+    "LDA": (LinearDiscriminantAnalysis(), "#1B7A78"),
+    "QDA": (QuadraticDiscriminantAnalysis(), "#D9822B"),
+}
+
+fig, axes = plt.subplots(1, 2, figsize=(9.2, 4.0))
+for name, (clf, color) in models.items():
+    clf.fit(X_tr, y_tr)
+    prob = clf.predict_proba(X_te)[:, 1]
+    fpr, tpr, _ = roc_curve(y_te, prob)
+    prec, rec, _ = precision_recall_curve(y_te, prob)
+    axes[0].plot(fpr, tpr, color=color, lw=2, label=f"{name} (AUC = {auc(fpr, tpr):.3f})")
+    axes[1].plot(rec, prec, color=color, lw=2, label=f"{name} (AP = {average_precision_score(y_te, prob):.3f})")
+
+axes[0].plot([0, 1], [0, 1], "k--", lw=1, alpha=0.5)
+axes[0].set(xlabel="False Positive Rate", ylabel="True Positive Rate", title="ROC Curve")
+axes[1].set(xlabel="Recall", ylabel="Precision", title="Precision–Recall Curve")
+for ax in axes:
+    ax.legend(frameon=False, fontsize=8.5)
+    ax.grid(alpha=0.25)
+plt.tight_layout()
+plt.show()
+```
+
+## Homework Exercises
+
+1. Derive the gradient and Hessian of the binary logistic regression log-likelihood and verify that the Hessian is negative semi-definite.
+2. Explain why the Precision–Recall curve is often more informative than the ROC curve when the positive class prevalence is $1\%$.

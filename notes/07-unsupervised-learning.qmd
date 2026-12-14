@@ -1,0 +1,78 @@
+# Unsupervised Learning {#sec-unsupervised}
+
+::: {.chapter-meta}
+[ISLP Ch. 12]{.nwu-pill}
+[scikit-learn · scipy · mlxtend]{.nwu-pill .nwu-pill-teal}
+[[Lecture Slides (PDF)](slides-pdf/L07_Unsupervised_Learning.pdf)]{.nwu-pill}
+:::
+
+In unsupervised learning we observe only predictors $\mathbf{X} \in \mathbb{R}^{n \times p}$ without response labels $Y$. The goal is to uncover low-dimensional structure, latent subgroups, or association patterns [@james2023islp].
+
+## Principal Components Analysis (PCA) & SVD
+
+For a column-centred (and typically standardised) matrix $\mathbf{X}$, the first principal component loading vector $\boldsymbol{\phi}_1 \in \mathbb{R}^p$ maximises sample variance subject to unit norm:
+
+$$
+\boldsymbol{\phi}_1 = \arg\max_{\|\boldsymbol{\phi}\|_2 = 1} \frac{1}{n}\|\mathbf{X}\boldsymbol{\phi}\|_2^2.
+$$
+
+Via the Singular Value Decomposition $\mathbf{X} = \mathbf{U}\mathbf{D}\mathbf{V}^\top$, the columns of $\mathbf{V}$ are the principal component loadings, the columns of $\mathbf{U}\mathbf{D}$ are the PC scores, and the **Proportion of Variance Explained (PVE)** by component $m$ is:
+
+$$
+\operatorname{PVE}_m = \frac{d_m^2}{\sum_{j=1}^{\min(n,p)} d_j^2}.
+$$
+
+## Clustering: $K$-Means & Hierarchical Clustering
+
+- **$K$-Means Clustering:** Partitions observations into $K$ clusters $C_1, \dots, C_K$ to minimise total within-cluster sum of squares:
+  $$
+  \min_{C_1, \dots, C_K} \sum_{k=1}^K \sum_{i \in C_k} \|\mathbf{x}_i - \boldsymbol{\mu}_k\|_2^2,
+  $$
+  solved by alternating centroid updates and cluster assignments (with multiple random initialisations `n_init`).
+- **Agglomerative Hierarchical Clustering:** Builds a bottom-up dendrogram by iteratively merging the two closest clusters under a chosen linkage (Complete, Average, Single, or Ward's minimum-variance linkage).
+
+## PCA & $K$-Means Workflow in Python
+
+```{python}
+#| label: fig-pca-kmeans
+#| fig-cap: "PCA scree plot (left) and K-Means clustering projected onto the first two principal components (right)."
+
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.datasets import load_wine
+from sklearn.preprocessing import StandardScaler
+from sklearn.decomposition import PCA
+from sklearn.cluster import KMeans
+
+wine = load_wine()
+Xs = StandardScaler().fit_transform(wine.data)
+
+pca = PCA().fit(Xs)
+Z = pca.transform(Xs)
+km = KMeans(n_clusters=3, n_init=25, random_state=2027).fit(Xs)
+
+fig, axes = plt.subplots(1, 2, figsize=(9.2, 3.9))
+
+pcs = np.arange(1, len(pca.explained_variance_ratio_) + 1)
+axes[0].bar(pcs, pca.explained_variance_ratio_, color="#722A82", alpha=0.85, label="Individual PVE")
+axes[0].plot(pcs, np.cumsum(pca.explained_variance_ratio_), "o-", color="#D9822B", lw=2, label="Cumulative PVE")
+axes[0].set(xlabel="Principal Component", ylabel="Proportion of Variance Explained", title="PCA Scree Plot (Wine Data)")
+axes[0].legend(frameon=False, fontsize=8.5)
+axes[0].grid(alpha=0.25)
+
+palette = ["#722A82", "#1B7A78", "#D9822B"]
+for k in range(3):
+    mask = km.labels_ == k
+    axes[1].scatter(Z[mask, 0], Z[mask, 1], color=palette[k], s=32, alpha=0.85, label=f"Cluster {k+1}")
+axes[1].set(xlabel="PC1", ylabel="PC2", title="$K$-Means ($K=3$) in PC Space")
+axes[1].legend(frameon=False, fontsize=8.5)
+axes[1].grid(alpha=0.25)
+
+plt.tight_layout()
+plt.show()
+```
+
+## Homework Exercises
+
+1. Prove that the best rank-$M$ approximation to $\mathbf{X}$ in Frobenius norm is given by the truncated SVD $\mathbf{X}_M = \sum_{m=1}^M d_m \mathbf{u}_m \mathbf{v}_m^\top$ (Eckart–Young–Mirsky theorem).
+2. Compare silhouette scores across $K \in \{2, \dots, 8\}$ for $K$-Means and Ward hierarchical clustering on the standardised Wine dataset.

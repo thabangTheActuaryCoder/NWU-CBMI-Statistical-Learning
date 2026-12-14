@@ -1,0 +1,86 @@
+# Tree-Based Methods, Ensembles & Boosting {#sec-trees}
+
+::: {.chapter-meta}
+[ISLP Ch. 8]{.nwu-pill}
+[scikit-learn · xgboost]{.nwu-pill .nwu-pill-teal}
+[[Lecture Slides (PDF)](slides-pdf/L05_Trees_Ensembles_Boosting.pdf)]{.nwu-pill}
+:::
+
+Tree-based methods partition the feature space into $J$ disjoint rectangular regions $R_1, \dots, R_J$ using recursive binary splitting and fit a simple constant model in each leaf [@james2023islp; @breiman2001rf].
+
+## CART & Cost-Complexity Pruning
+
+- **Regression Trees:** Choose feature $j$ and cutpoint $s$ minimising total residual sum of squares:
+  $$
+  \sum_{i: x_{ij} < s} (y_i - \hat{y}_{R_1})^2 + \sum_{i: x_{ij} \ge s} (y_i - \hat{y}_{R_2})^2.
+  $$
+- **Classification Trees:** Split to minimise node impurity using either the **Gini index** or **Cross-Entropy (Deviance)**:
+  $$
+  G = \sum_{k=1}^K \hat{p}_{mk}(1 - \hat{p}_{mk}), \qquad
+  D = -\sum_{k=1}^K \hat{p}_{mk}\log \hat{p}_{mk}.
+  $$
+- **Cost-Complexity Pruning:** Grow a large tree $T_0$ and select the subtree $T \subset T_0$ minimising
+  $$
+  \sum_{m=1}^{|T|} \sum_{i \in R_m} (y_i - \hat{y}_{R_m})^2 + \alpha |T|,
+  $$
+  with $\alpha \ge 0$ tuned by cross-validation.
+
+## Bagging, Random Forests & Gradient Boosting
+
+Single decision trees suffer from high variance. Ensemble methods transform trees into state-of-the-art tabular learners:
+
+1. **Bagging (Bootstrap Aggregation):** Fit $B$ deep trees on bootstrap samples and average predictions; unused observations provide free **Out-of-Bag (OOB)** validation error.
+2. **Random Forests [@breiman2001rf]:** At each split, restrict candidates to a random subset of $m \approx \sqrt{p}$ (classification) or $p/3$ (regression) predictors to **decorrelate** trees and further reduce variance.
+3. **Gradient Boosting & XGBoost [@chen2016xgboost]:** Build trees sequentially, fitting each shallow tree to the negative gradient (pseudo-residuals) of a differentiable loss with shrinkage learning rate $\eta$:
+   $$
+   \hat{f}^{(b)}(\mathbf{x}) = \hat{f}^{(b-1)}(\mathbf{x}) + \eta \, h_b(\mathbf{x}).
+   $$
+
+```{python}
+#| label: fig-ensemble-comparison
+#| fig-cap: "Test RMSE comparison and permutation feature importance for Decision Tree, Random Forest, and Gradient Boosting."
+
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.datasets import make_friedman1
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeRegressor
+from sklearn.ensemble import RandomForestRegressor, GradientBoostingRegressor
+from sklearn.metrics import root_mean_squared_error
+
+X, y = make_friedman1(n_samples=1000, n_features=10, noise=1.2, random_state=2027)
+X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.3, random_state=2027)
+
+models = {
+    "Single Tree": DecisionTreeRegressor(random_state=2027),
+    "Random Forest": RandomForestRegressor(n_estimators=200, random_state=2027),
+    "Gradient Boosting": GradientBoostingRegressor(n_estimators=200, learning_rate=0.05, max_depth=3, random_state=2027),
+}
+
+rmses = {}
+for name, m in models.items():
+    m.fit(X_tr, y_tr)
+    rmses[name] = root_mean_squared_error(y_te, m.predict(X_te))
+
+rf = models["Random Forest"]
+order = np.argsort(rf.feature_importances_)
+
+fig, axes = plt.subplots(1, 2, figsize=(9.2, 3.8))
+axes[0].bar(rmses.keys(), rmses.values(), color=["#5F6B73", "#722A82", "#1B7A78"], width=0.55)
+axes[0].set_ylabel("Test RMSE (lower is better)")
+axes[0].set_title("Test RMSE on Friedman #1 Benchmark")
+axes[0].grid(axis="y", alpha=0.25)
+
+axes[1].barh([f"$X_{i+1}$" for i in order], rf.feature_importances_[order], color="#722A82")
+axes[1].set_xlabel("Impurity-Based Importance")
+axes[1].set_title("Random Forest Feature Importance")
+axes[1].grid(axis="x", alpha=0.25)
+
+plt.tight_layout()
+plt.show()
+```
+
+## Homework Exercises
+
+1. Prove that averaging $B$ identically distributed variables with variance $\sigma^2$ and pairwise correlation $\rho$ yields variance $\rho\sigma^2 + \frac{1-\rho}{B}\sigma^2$, explaining why Random Forests outperform Bagging.
+2. Fit a `HistGradientBoostingRegressor` and inspect Partial Dependence Plots (PDPs) via `sklearn.inspection.PartialDependenceDisplay`.

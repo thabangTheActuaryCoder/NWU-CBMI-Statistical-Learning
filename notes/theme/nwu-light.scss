@@ -1,0 +1,48 @@
+/*-- scss:defaults --*/
+$nwu-purple: #722A82;
+$nwu-dark: #4A1B55;
+$nwu-grey: #5F6B73;
+$nwu-light: #F3EEF5;
+$nwu-teal: #1B7A78;
+$nwu-amber: #D9822B;
+
+$primary: $nwu-purple;
+$secondary: $nwu-grey;
+$link-color: $nwu-purple;
+$code-color: #6B1D7B;
+$code-bg: #F7F5FA;
+$toc-color: $nwu-purple;
+$toc-active-border: $nwu-purple;
+
+/*-- scss:rules --*/
+.sidebar-logo {
+  max-width: 190px;
+  padding: 0.65rem 0.25rem;
+}
+
+h1, h2, h3, .title {
+  color: $nwu-dark;
+}
+
+.quarto-title-banner,
+#title-block-header .quarto-title .subtitle {
+  color: $nwu-grey;
+}
+
+.callout-note {
+  border-left-color: $nwu-purple !important;
+}
+
+.callout-tip {
+  border-left-color: $nwu-teal !important;
+}
+
+.callout-important {
+  border-left-color: $nwu-amber !important;
+}
+
+div.sidebar-item-container .active,
+.sidebar nav[role=doc-toc] ul > li > a.active {
+  color: $nwu-purple !important;
+  font-weight: 600;
+}

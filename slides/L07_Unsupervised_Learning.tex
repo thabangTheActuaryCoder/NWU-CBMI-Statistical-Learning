@@ -1,0 +1,276 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage{nwu-cbmi-beamer}
+
+\setlecturefooter{Lecture 7: Unsupervised Learning}
+
+\begin{document}
+
+\nwutitleframe
+  {SECTION C \quad|\quad LECTURE 7 OF 7}
+  {Unsupervised Learning:\\PCA, Association Rules \& Clustering}
+  {Dimension reduction, matrix completion, market basket mining, $K$-Means \& hierarchical clustering}
+  {James, Witten, Hastie, Tibshirani \& Taylor (2023), \emph{ISLP}, Chapter 12 (+ STA4026 ARM)}
+  {BSc Honours BMI / Risk Analytics / Data Science \quad|\quad Statistical Learning with Python}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Lecture roadmap \& learning outcomes}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \textbf{Learning outcomes.} After this lecture you should be able to:
+      \begin{itemize}
+        \item derive \alert{Principal Components Analysis (PCA)} via variance maximisation / SVD and interpret scree plots \& biplots;
+        \item compute \alert{support, confidence, and lift} for Association Rule Mining and explain the \alert{Apriori} pruning principle;
+        \item select appropriate \alert{dissimilarity measures} (Euclidean, Cosine, Jaccard, Gower) for mixed data;
+        \item implement and validate \alert{$K$-Means} and \alert{Agglomerative Hierarchical Clustering} in Python.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{block}{ISLP \& course alignment}
+        \small
+        \textbf{ISLP Ch.~12}: Unsupervised Learning (§12.1--12.5)\\[3pt]
+        \textbf{STA4026 Sec.~C}: Association Rules (ARM), Dissimilarities, $K$-Means, AHC \& Workflow\\[3pt]
+        \textbf{Python stack}: \texttt{sklearn.decomposition}, \texttt{sklearn.cluster}, \texttt{scipy}, \texttt{mlxtend}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\sectiondivider{1. Principal Components Analysis \& Matrix Completion}{Low-dimensional linear representations via SVD \quad \islpref{ISLP §12.2--12.3}}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Principal Components Analysis (PCA) \hfill \islpref{ISLP §12.2}}
+  Given centred (and usually standardised) data $\vX \in \R^{n \times p}$, the first principal component loading vector $\bm{\phi}_1 \in \R^p$ maximises sample variance of the projected scores $z_{i1} = \vx_i^\top \bm{\phi}_1$:
+  \[
+    \bm{\phi}_1 = \argmax_{\|\bm{\phi}\|_2 = 1} \frac{1}{n}\sum_{i=1}^{n} \left(\sum_{j=1}^{p} \phi_j x_{ij}\right)^2
+    = \argmax_{\|\bm{\phi}\|_2 = 1} \bm{\phi}^\top \bm{S} \bm{\phi},
+  \]
+  where $\bm{S} = \frac{1}{n}\vX^\top \vX$. Subsequent loadings $\bm{\phi}_m$ maximise variance subject to $\bm{\phi}_m^\top \bm{\phi}_k = 0$ ($k < m$).
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{SVD \& Best Rank-$M$ Approximation:}
+      If $\vX = \bm{U}\bm{D}\bm{V}^\top$, then $\bm{\phi}_m = \bm{v}_m$ and scores $\vz_m = d_m \bm{u}_m$. Proportion of variance explained (PVE):
+      \[
+        \mathrm{PVE}_m = \frac{d_m^2}{\sum_{j=1}^{p} d_j^2}.
+      \]
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Practical PCA checks}
+        \small
+        \begin{itemize}
+          \item \textbf{Scaling}: always standardise features measured in different units (else high-variance features hijack PC1).
+          \item \textbf{Sign ambiguity}: $\bm{\phi}_m$ and $-\bm{\phi}_m$ are equivalent.
+          \item \textbf{Matrix completion (§12.3)}: iterative SVD imputes missing entries via low-rank structure (recommender systems).
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\sectiondivider{2. Association Rule Mining (ARM)}{Discovering co-occurrence patterns in transactional data \quad \islpref{STA4026 Sec.~C}}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Association Rules: Support, Confidence, Lift \& Apriori}
+  \small
+  For transaction database $\mathcal{T}$ and disjoint itemsets $A, B \subset \mathcal{I}$, rule $A \Rightarrow B$ is scored by:
+  \begin{block}{Core ARM Metrics}
+    \footnotesize
+    \[
+      \operatorname{Supp}(A \Rightarrow B) = \Pr(A \cup B), \quad
+      \operatorname{Conf}(A \Rightarrow B) = \frac{\operatorname{Supp}(A \cup B)}{\operatorname{Supp}(A)}, \quad
+      \operatorname{Lift}(A \Rightarrow B) = \frac{\operatorname{Supp}(A \cup B)}{\operatorname{Supp}(A)\operatorname{Supp}(B)}.
+    \]
+  \end{block}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Interpreting Lift:}
+      \begin{itemize}
+        \item $\mathrm{Lift} > 1$: positive association ($A$ boosts $B$).
+        \item $\mathrm{Lift} = 1$: independence (confidence can still look high if $B$ is very common).
+        \item \emph{CBMI use}: banking/insurance cross-sell bundles, retail basket analytics.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{Apriori Principle (Downward Closure):}
+      \begin{itemize}
+        \item $2^{|\mathcal{I}|}-1$ candidate itemsets --- brute force fails.
+        \item \alert{Key property}: if $X$ is infrequent, \emph{every superset} $Y \supset X$ is infrequent and pruned immediately!
+        \item Mine frequent itemsets ($\text{supp} \ge s_{\min}$), then filter rules ($\text{conf} \ge c_{\min}$) ranked by lift.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\sectiondivider{3. Cluster Analysis: Dissimilarities, $K$-Means \& AHC}{Discovering homogeneous subgroups without labels \quad \islpref{ISLP §12.4}}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Dissimilarity measures for numerical, categorical \& mixed data}
+  Clustering results depend fundamentally on how we measure pairwise dissimilarity $d(\vx_i, \vx_{i'})$:
+  \begin{table}
+    \centering
+    \footnotesize
+    \begin{tabular}{@{}p{2.4cm}p{4.1cm}p{5.5cm}@{}}
+      \toprule
+      \textbf{Data type} & \textbf{Distance / Dissimilarity} & \textbf{When to use} \\
+      \midrule
+      Numerical & \textbf{Euclidean} $\|\vx_i - \vx_{i'}\|_2$ & Compact spherical clusters (after standardisation) \\
+      Numerical (robust) & \textbf{Manhattan} $\|\vx_i - \vx_{i'}\|_1$ & Less sensitive to extreme outliers \\
+      Profiles / Text & \textbf{Correlation / Cosine} $1 - \cos(\vx_i,\vx_{i'})$ & Shape/pattern matters more than magnitude (ISLP §12.4) \\
+      Binary / Sets & \textbf{Jaccard} $1 - \frac{|A \cap B|}{|A \cup B|}$ & Asymmetric binary indicators (shared absences ignored) \\
+      \textbf{Mixed tabular} & \textbf{Gower distance} $\frac{\sum_j w_j d_{ij}}{\sum_j w_j}$ & Combines numeric (range-scaled) + nominal + ordinal features \\
+      \bottomrule
+    \end{tabular}
+  \end{table}
+  \vspace{2pt}
+  {\footnotesize\textcolor{nwugrey}{\textbf{Caution on correlated features:} Including 5 strongly correlated proxies for income implicitly gives income $5\times$ weight in Euclidean distance — consider PCA preprocessing or Mahalanobis scaling first.}}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{$K$-Means Clustering \hfill \islpref{ISLP §12.4.1}}
+  Partition $\{1, \dots, n\}$ into $K$ disjoint clusters $C_1, \dots, C_K$ minimising total \alert{within-cluster sum of squares (WCSS)}:
+  \[
+    \min_{C_1,\dots,C_K} \sum_{k=1}^{K} \sum_{i \in C_k} \|\vx_i - \bar{\vx}_k\|_2^2,
+    \qquad \bar{\vx}_k = \frac{1}{|C_k|}\sum_{i \in C_k} \vx_i.
+  \]
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \begin{block}{Lloyd's Alternating Algorithm}
+        \small
+        \begin{enumerate}
+          \item Initialise $K$ centroids (use \textbf{$K$-Means++} seeding).
+          \item \textbf{Assignment}: assign each $\vx_i$ to its nearest centroid $\bar{\vx}_k$.
+          \item \textbf{Update}: recompute each centroid $\bar{\vx}_k$ as cluster mean.
+          \item Repeat Steps 2--3 until assignments stabilise.
+        \end{enumerate}
+      \end{block}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \textbf{Strengths \& diagnostics:}
+      \begin{itemize}
+        \item Guaranteed monotonic decrease in WCSS, but converges to a \alert{local optimum} $\Rightarrow$ run multiple restarts (\texttt{n\_init=20}).
+        \item Choosing $K$: \textbf{Elbow plot} (WCSS vs.\ $K$), \textbf{Average Silhouette width} $s(i) = \frac{b(i)-a(i)}{\max(a(i),b(i))} \in [-1,1]$, or \textbf{Gap statistic}.
+        \item Assumes roughly spherical, equal-variance clusters.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Agglomerative Hierarchical Clustering (AHC) \hfill \islpref{ISLP §12.4.2}}
+  Bottom-up clustering starts with $n$ singleton clusters and iteratively merges the two closest clusters until one root remains, producing a \alert{dendrogram} (no need to pre-specify $K$!).
+  \begin{columns}[T]
+    \begin{column}{0.50\textwidth}
+      \textbf{Inter-cluster linkage criteria:}
+      \begin{itemize}
+        \item \textbf{Complete}: $\max_{a \in A, b \in B} d(a, b)$ --- compact, balanced clusters.
+        \item \textbf{Single}: $\min_{a \in A, b \in B} d(a, b)$ --- prone to \alert{chaining} (long trailing clusters).
+        \item \textbf{Average}: mean pairwise $d(a, b)$ --- balanced compromise.
+        \item \textbf{Ward's method}: merges pair causing smallest increase in total WCSS (Euclidean).
+      \end{itemize}
+      {\footnotesize\textbf{Reading a dendrogram:} ONLY the \alert{vertical height} at which two branches fuse indicates dissimilarity --- horizontal leaf order is arbitrary!}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \centering
+      \begin{tikzpicture}[scale=0.85,font=\tiny]
+        \draw[-{Stealth[length=4pt]},nwugrey] (-0.3,0) -- (-0.3,3.8) node[above,font=\tiny\bfseries] {Height};
+        \node at (0.5,-0.25) {$x_1$}; \node at (1.5,-0.25) {$x_2$};
+        \node at (2.8,-0.25) {$x_3$}; \node at (3.8,-0.25) {$x_4$}; \node at (4.8,-0.25) {$x_5$};
+        \draw[nwupurple,thick] (0.5,0) |- (1.0,1.0) -| (1.5,0);
+        \draw[nwupurple,thick] (2.8,0) |- (3.3,0.7) -| (3.8,0);
+        \draw[nwupurple,thick] (3.3,0.7) |- (4.05,1.6) -| (4.8,0);
+        \draw[nwupurple,thick] (1.0,1.0) |- (2.52,3.1) -| (4.05,1.6);
+        \draw[dashed,accent,line width=1pt] (0,2.25) -- (5.3,2.25) node[right,text=accent!85!black,font=\tiny\bfseries] {Cut ($K=2$)};
+      \end{tikzpicture}
+      \vspace{3pt}
+      \begin{table}
+        \centering\tiny
+        \begin{tabular}{@{}lll@{}}
+          \toprule
+          & \textbf{$K$-Means} & \textbf{AHC} \\
+          \midrule
+          Complexity & $\mathcal{O}(nKpT)$ & $\mathcal{O}(n^2\log n)$ to $\mathcal{O}(n^3)$ \\
+          Arbitrary $d(\cdot,\cdot)$ & Euclidean only & Any dissimilarity matrix \\
+          \bottomrule
+        \end{tabular}
+      \end{table}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t,fragile]{Python application: PCA, $K$-Means \& Silhouette on \texttt{USArrests} \hfill \pybadge{ISLP §12.5}}
+  Standardising features, computing PCA variance explained, and clustering with Silhouette validation:
+  \begin{pythoncode}
+from ISLP import load_data
+from sklearn.preprocessing import StandardScaler
+from sklearn.decomposition import PCA
+from sklearn.cluster import KMeans, AgglomerativeClustering
+from sklearn.metrics import silhouette_score
+
+X = StandardScaler().fit_transform(load_data("USArrests"))
+
+# 1. Principal Components Analysis
+pca = PCA().fit(X)
+print("PCA PVE:", pca.explained_variance_ratio_.round(3))
+
+# 2. K-Means vs. Ward Hierarchical Clustering (K=2..5)
+for k in range(2, 6):
+    km = KMeans(n_clusters=k, n_init=20, random_state=4026).fit(X)
+    hc = AgglomerativeClustering(n_clusters=k, linkage="ward").fit(X)
+    print(f"K={k} | KMeans Sil={silhouette_score(X, km.labels_):.3f} | "
+          f"Ward Sil={silhouette_score(X, hc.labels_):.3f}")
+  \end{pythoncode}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t,fragile]{Python application: Association Rule Mining (\texttt{mlxtend}) \hfill \pybadge{STA4026 ARM}}
+  Mining frequent product bundles and ranking cross-sell rules by Lift in Python:
+  \begin{pythoncode}
+import pandas as pd
+from mlxtend.preprocessing import TransactionEncoder
+from mlxtend.frequent_patterns import apriori, association_rules
+
+baskets = [
+    ["Cheque", "CreditCard", "HomeLoan"],
+    ["Cheque", "CreditCard", "LifeCover"],
+    ["Cheque", "LifeCover", "CarInsurance"],
+    ["CreditCard", "LifeCover", "HomeLoan"],
+    ["Cheque", "CreditCard", "LifeCover", "CarInsurance"],
+]
+te = TransactionEncoder()
+df_bin = pd.DataFrame(te.fit_transform(baskets), columns=te.columns_)
+
+freq = apriori(df_bin, min_support=0.4, use_colnames=True)
+rules = association_rules(freq, metric="confidence", min_threshold=0.7)
+print(rules[["antecedents", "consequents", "support", "confidence", "lift"]]
+      .sort_values("lift", ascending=False).head(5))
+  \end{pythoncode}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Summary \& self-study exercises}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \textbf{Key takeaways}
+      \begin{itemize}
+        \item Unsupervised learning has \alert{no ground-truth $Y$}; validation combines internal metrics (PVE, Silhouette), stability checks, and domain coherence.
+        \item \alert{PCA} finds orthogonal maximum-variance directions via SVD; always scale disparate units.
+        \item \alert{Apriori ARM} mines interpretable co-occurrence rules ranked by \textbf{Lift}.
+        \item \alert{$K$-Means} scales to large $n$; \alert{AHC} reveals multi-scale taxonomies for arbitrary dissimilarities.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{block}{Recommended exercises}
+        \small
+        \begin{enumerate}
+          \item \textbf{ISLP Ch.~12}: Exercises 2 (sketch dendrogram from a $4 \times 4$ dissimilarity matrix under complete \& single linkage), 3, 9.
+          \item \textbf{Python lab}: On \texttt{NCI60}, perform PCA, plot cumulative PVE, and compare complete, average, and Ward hierarchical clustering on raw features vs.\ top PCs.
+        \end{enumerate}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\end{document}

@@ -1,0 +1,305 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage{nwu-cbmi-beamer}
+
+\setlecturefooter{Lecture 2: Linear Model Selection \& Regularisation}
+
+\begin{document}
+
+\nwutitleframe
+  {SECTION A \quad|\quad LECTURE 2 OF 7}
+  {Linear Model Selection\\\& Regularisation}
+  {OLS foundations, subset selection, Ridge ($L_2$), Lasso ($L_1$), and Elastic-Net in Python}
+  {James, Witten, Hastie, Tibshirani \& Taylor (2023), \emph{ISLP}, Chapters 3 \& 6}
+  {BSc Honours BMI / Risk Analytics / Data Science \quad|\quad Statistical Learning with Python}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Lecture roadmap \& learning outcomes}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \textbf{Learning outcomes.} After this lecture you should be able to:
+      \begin{itemize}
+        \item explain when OLS fails (high variance when $p \approx n$, non-uniqueness when $p > n$, collinearity);
+        \item compare subset selection criteria ($C_p$, AIC, BIC, Adjusted $R^2$) against CV;
+        \item derive the \alert{Ridge ($L_2$)} closed-form estimator and explain \alert{Lasso ($L_1$)} sparsity geometrically;
+        \item tune Ridge, Lasso, and \alert{Elastic-Net} with standardised pipelines in Python.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{block}{ISLP \& course alignment}
+        \small
+        \textbf{ISLP Ch.~3}: Linear Regression (§3.1--3.3)\\[3pt]
+        \textbf{ISLP Ch.~6}: Linear Model Selection \& Regularization (§6.1--6.5)\\[3pt]
+        \textbf{Python stack}: \texttt{statsmodels}, \texttt{ISLP.models}, \texttt{sklearn.linear\_model}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\sectiondivider{1. Linear Regression \& Subset Selection}{Why plain OLS needs help in modern prediction \quad \islpref{ISLP Ch.~3 \& §6.1}}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Multiple linear regression \& OLS limitations \hfill \islpref{ISLP §3.2 \& §6.4}}
+  The linear model $\vy = \vX \vbeta + \bm{\varepsilon}$ with $\E[\bm{\varepsilon}] = \bm{0}$, $\Cov(\bm{\varepsilon}) = \sigma^2 \bm{I}_n$ yields:
+  \[
+    \hat{\vbeta}_{\text{OLS}} = \argmin_{\vbeta} \|\vy - \vX \vbeta\|_2^2 = (\vX^\top \vX)^{-1}\vX^\top \vy,
+    \qquad \Cov(\hat{\vbeta}_{\text{OLS}}) = \sigma^2 (\vX^\top \vX)^{-1}.
+  \]
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{When OLS breaks down:}
+      \begin{itemize}
+        \item \textbf{Collinearity}: near-singular $\vX^\top \vX$ inflates $\Var(\hat{\beta}_j)$ drastically (high VIF).
+        \item \textbf{Moderate $p/n$}: low bias, but variance grows linearly with $p$.
+        \item \textbf{High dimensions ($p > n$)}: $\vX^\top \vX$ is singular; infinitely many zero-RSS solutions exist.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Three remedies (ISLP Ch.~6)}
+        \small
+        \begin{enumerate}
+          \item \textbf{Subset selection}: retain $k \le p$ predictors (best subset, forward/backward stepwise).
+          \item \textbf{Shrinkage (regularisation)}: penalise $\|\vbeta\|_q$ to trade small bias for large variance reduction.
+          \item \textbf{Dimension reduction}: project $\vX$ onto $M < p$ orthogonal directions (PCR, PLS).
+        \end{enumerate}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Subset selection \& indirect test-error criteria \hfill \islpref{ISLP §6.1}}
+  Best subset search evaluates $\binom{p}{k}$ models ($2^p$ total --- infeasible for $p > 30$). Stepwise greedy search costs $1 + p(p+1)/2$.
+  \vspace{4pt}
+  \begin{table}
+    \centering
+    \small
+    \begin{tabular}{@{}lll@{}}
+      \toprule
+      \textbf{Criterion} & \textbf{Formula (model with $d$ predictors)} & \textbf{Behaviour} \\
+      \midrule
+      Mallows' $C_p$ & $\frac{1}{n}(\RSS + 2 d \hat{\sigma}^2)$ & Unbiased test MSE estimate (Gaussian) \\
+      AIC & $\frac{1}{n\hat{\sigma}^2}(\RSS + 2 d \hat{\sigma}^2)$ & Equivalent to $C_p$ for linear Gaussian \\
+      BIC & $\frac{1}{n\hat{\sigma}^2}(\RSS + \ln(n)\, d \hat{\sigma}^2)$ & Stronger penalty ($\ln n > 2$ for $n > 7$); sparser \\
+      Adjusted $R^2$ & $1 - \frac{\RSS/(n-d-1)}{\mathrm{TSS}/(n-1)}$ & Penalises adding noise variables \\
+      \bottomrule
+    \end{tabular}
+  \end{table}
+  \vspace{2pt}
+  \begin{itemize}
+    \item \textbf{Direct alternative}: $k$-fold CV requires no estimate of $\hat{\sigma}^2$ and applies when $p > n$.
+    \item \textbf{One-standard-error rule}: pick the \alert{simplest} model whose CV error lies within 1 SE of the minimum CV error.
+  \end{itemize}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\sectiondivider{2. Shrinkage Methods: Ridge, Lasso \& Elastic-Net}{Continuous regularisation, geometry, and bias--variance control \quad \islpref{ISLP §6.2}}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Ridge Regression ($L_2$ regularisation) \hfill \islpref{ISLP §6.2.1}}
+  Given centred $\vy$ and standardised $\vX$ (never penalise the intercept $\beta_0$!), Ridge minimises:
+  \[
+    \hat{\vbeta}^{\text{Ridge}}(\lambda)
+    = \argmin_{\vbeta} \left\{ \sum_{i=1}^{n}\left(y_i - \beta_0 - \sum_{j=1}^{p}\beta_j x_{ij}\right)^2 + \lambda \sum_{j=1}^{p} \beta_j^2 \right\},
+    \qquad \lambda \ge 0.
+  \]
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \begin{block}{Closed-form solution \& SVD view}
+        \small
+        \[
+          \hat{\vbeta}^{\text{Ridge}} = (\vX^\top \vX + \lambda \bm{I}_p)^{-1}\vX^\top \vy.
+        \]
+        If $\vX = \bm{U}\bm{D}\bm{V}^\top$ with singular values $d_1 \ge \dots \ge d_p \ge 0$:
+        \[
+          \vX\hat{\vbeta}^{\text{Ridge}} = \sum_{j=1}^{p} \bm{u}_j \frac{d_j^2}{d_j^2 + \lambda} \bm{u}_j^\top \vy.
+        \]
+      \end{block}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \textbf{Key properties:}
+      \small
+      \begin{itemize}
+        \item Adding $\lambda \bm{I}_p$ guarantees invertibility even when $p > n$.
+        \item Shrinks low-variance principal directions ($d_j$ small) most aggressively.
+        \item Effective degrees of freedom: $\mathrm{df}(\lambda) = \sum_{j=1}^{p} \frac{d_j^2}{d_j^2 + \lambda} \in (0, p]$.
+        \item \alert{Limitation}: shrinks $\hat{\beta}_j \to 0$, but never sets coefficients \emph{exactly} to zero.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{The Lasso ($L_1$ regularisation) \& Elastic-Net \hfill \islpref{ISLP §6.2.2}}
+  Replacing the $L_2$ penalty with an $L_1$ penalty enables simultaneous shrinkage and \alert{automatic variable selection}:
+  \[
+    \hat{\vbeta}^{\text{Lasso}}(\lambda)
+    = \argmin_{\vbeta} \left\{ \frac{1}{2n}\|\vy - \vX \vbeta\|_2^2 + \lambda \sum_{j=1}^{p} |\beta_j| \right\}.
+  \]
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Orthonormal design ($\vX^\top\vX = \bm{I}_p$) insight:}
+      \begin{itemize}
+        \item Ridge: $\hat{\beta}_j^{\text{R}} = \hat{\beta}_j^{\text{OLS}} / (1 + \lambda)$ (proportional scaling).
+        \item Lasso (\alert{soft-thresholding}):
+          \[
+            \hat{\beta}_j^{\text{L}} = \operatorname{sign}(\hat{\beta}_j^{\text{OLS}})\max\!\bigl(|\hat{\beta}_j^{\text{OLS}}| - \lambda,\; 0\bigr).
+          \]
+      \end{itemize}
+      \vspace{3pt}
+      \textbf{Standardisation is mandatory:} penalties are not scale-equivariant; always standardise $X_j$ to mean $0$, variance $1$ inside CV.
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Elastic-Net (Zou \& Hastie, 2005)}
+        \small
+        Combines $L_1$ and $L_2$ with mixing parameter $\alpha \in [0, 1]$:
+        \[
+          \min_{\vbeta}\; \frac{1}{2n}\|\vy - \vX\vbeta\|_2^2 + \lambda\left[\alpha \|\vbeta\|_1 + \frac{1-\alpha}{2}\|\vbeta\|_2^2\right].
+        \]
+        \begin{itemize}
+          \item $\alpha = 1 \Rightarrow$ Lasso; $\alpha = 0 \Rightarrow$ Ridge.
+          \item Fixes two Lasso weaknesses: handles $p > n$ (selects $> n$ features) and achieves a \alert{grouping effect} on correlated predictors.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Geometric intuition: why Lasso produces sparse solutions \hfill \islpref{ISLP Fig.~6.7}}
+  Equivalent constrained problems: minimise $\RSS(\vbeta)$ subject to $\|\vbeta\|_1 \le s$ (Lasso) vs.\ $\|\vbeta\|_2^2 \le s$ (Ridge).
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \centering
+      \textbf{Lasso ($L_1$ diamond)}
+      \begin{tikzpicture}[scale=0.78]
+        \draw[-{Stealth[length=4pt]},nwugrey] (-2.4,0) -- (2.6,0) node[right,font=\scriptsize] {$\beta_1$};
+        \draw[-{Stealth[length=4pt]},nwugrey] (0,-2.0) -- (0,2.5) node[above,font=\scriptsize] {$\beta_2$};
+        \fill[nwulight,draw=nwupurple,line width=1.1pt] (0,1.2) -- (1.2,0) -- (0,-1.2) -- (-1.2,0) -- cycle;
+        \begin{scope}[shift={(1.3,1.8)},rotate=28]
+          \draw[accent,line width=0.8pt] (0,0) ellipse (0.45 and 0.25);
+          \draw[accent,line width=0.8pt] (0,0) ellipse (0.95 and 0.55);
+          \draw[accent,line width=1.0pt] (0,0) ellipse (1.42 and 0.82);
+        \end{scope}
+        \fill[black] (1.3,1.8) circle (1.8pt) node[right,font=\tiny] {$\hat{\vbeta}_{\text{OLS}}$};
+        \fill[nwudark] (0,1.2) circle (2.4pt) node[above left,font=\tiny,text=nwudark] {$\hat{\beta}_1=0$};
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \textbf{Ridge ($L_2$ disk)}
+      \begin{tikzpicture}[scale=0.78]
+        \draw[-{Stealth[length=4pt]},nwugrey] (-2.4,0) -- (2.6,0) node[right,font=\scriptsize] {$\beta_1$};
+        \draw[-{Stealth[length=4pt]},nwugrey] (0,-2.0) -- (0,2.5) node[above,font=\scriptsize] {$\beta_2$};
+        \fill[nwulight,draw=nwupurple,line width=1.1pt] (0,0) circle (1.2);
+        \begin{scope}[shift={(1.3,1.8)},rotate=28]
+          \draw[accent,line width=0.8pt] (0,0) ellipse (0.45 and 0.25);
+          \draw[accent,line width=0.8pt] (0,0) ellipse (0.95 and 0.55);
+          \draw[accent,line width=1.0pt] (0,0) ellipse (1.25 and 0.72);
+        \end{scope}
+        \fill[black] (1.3,1.8) circle (1.8pt) node[right,font=\tiny] {$\hat{\vbeta}_{\text{OLS}}$};
+        \fill[nwudark] (0.52,1.08) circle (2.4pt) node[above left,font=\tiny,text=nwudark] {$\hat{\beta}_1,\hat{\beta}_2 \neq 0$};
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+  \vspace{2pt}
+  {\small The $L_1$ constraint region has \alert{sharp corners on the coordinate axes}. Expanding RSS ellipses first touch a corner with positive probability, setting $\hat{\beta}_j = 0$ identically.}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Comparing Ridge, Lasso, Elastic-Net, and Dimension Reduction}
+  \begin{table}
+    \centering
+    \footnotesize
+    \begin{tabular}{@{}p{2.3cm}p{2.6cm}p{3.6cm}p{4.1cm}@{}}
+      \toprule
+      \textbf{Method} & \textbf{Penalty / Approach} & \textbf{Strengths} & \textbf{When to prefer} \\
+      \midrule
+      \textbf{Ridge} & $\lambda\|\vbeta\|_2^2$ & Closed-form; handles collinearity smoothly & Dense truth: many small-to-medium effects \\
+      \textbf{Lasso} & $\lambda\|\vbeta\|_1$ & Sparse, interpretable; coordinate descent is fast & Sparse truth: only a subset of predictors matter \\
+      \textbf{Elastic-Net} & $\lambda[\alpha\|\vbeta\|_1 + \frac{1-\alpha}{2}\|\vbeta\|_2^2]$ & Sparsity + grouped correlated features & Financial ratios / macroeconomic indicators \\
+      \textbf{PCR / PLS} & Regress on $M$ components & Reduces dimension directly; PLS uses $Y$ & Very high $p$ with latent factor structure \\
+      \bottomrule
+    \end{tabular}
+  \end{table}
+  \vspace{4pt}
+  \begin{block}{Bayesian interpretation (Honours connection)}
+    \small
+    Ridge is the MAP estimator under an independent \textbf{Gaussian prior} $\beta_j \sim \mathcal{N}(0, \tau^2)$, whereas Lasso is the MAP estimator under a \textbf{Laplace (double-exponential) prior} $p(\beta_j) \propto \exp(-|\beta_j|/b)$, which concentrates sharper probability mass at zero.
+  \end{block}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t,fragile]{Python application: OLS inference with \texttt{ISLP} \& \texttt{statsmodels} \hfill \pybadge{ISLP §3.6}}
+  Fitting and diagnosing a multiple linear regression on the \texttt{Boston} housing dataset:
+  \begin{pythoncode}
+import statsmodels.api as sm
+from ISLP import load_data
+from ISLP.models import ModelSpec as MS, summarize
+
+boston = load_data("Boston")
+terms = boston.columns.drop("medv")
+design = MS(terms).fit(boston)
+X = design.transform(boston)
+y = boston["medv"]
+
+ols_fit = sm.OLS(y, X).fit()
+print(summarize(ols_fit).head(6))       # coef, std err, t-stat, p-value
+print(f"R^2 = {ols_fit.rsquared:.3f}, Adj R^2 = {ols_fit.rsquared_adj:.3f}")
+  \end{pythoncode}
+  \vspace{2pt}
+  {\footnotesize\textcolor{nwugrey}{\textbf{Design tip:} Use \texttt{statsmodels} + \texttt{ISLP.models.ModelSpec} when inference ($t$-stats, confidence intervals, VIFs, ANOVA) is primary; use \texttt{scikit-learn} pipelines for regularised CV prediction.}}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t,fragile]{Python application: Tuning Ridge, Lasso \& Elastic-Net \hfill \pybadge{ISLP §6.5}}
+  Comparing regularised models on the ISLP \texttt{Hitters} salary dataset with 10-fold CV:
+  \begin{pythoncode}
+import numpy as np, pandas as pd
+from ISLP import load_data
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import RidgeCV, LassoCV, ElasticNetCV
+
+hitters = load_data("Hitters").dropna()
+X = pd.get_dummies(hitters.drop(columns="Salary"), drop_first=True)
+y = hitters["Salary"].to_numpy()
+alphas = np.logspace(-2, 4, 100)
+
+ridge = make_pipeline(StandardScaler(), RidgeCV(alphas=alphas, cv=10)).fit(X, y)
+lasso = make_pipeline(StandardScaler(), LassoCV(cv=10, random_state=4026)).fit(X, y)
+enet  = make_pipeline(StandardScaler(),
+                      ElasticNetCV(l1_ratio=[0.1, 0.5, 0.9, 1.0], cv=10,
+                                   random_state=4026)).fit(X, y)
+
+coef_lasso = lasso.named_steps["lassocv"].coef_
+print(f"Lasso kept {(coef_lasso != 0).sum()} / {X.shape[1]} features")
+  \end{pythoncode}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Summary \& self-study exercises}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \textbf{Key takeaways}
+      \begin{itemize}
+        \item OLS suffers from inflated variance under collinearity and large $p/n$.
+        \item \alert{Ridge ($L_2$)} shrinks smoothly and preserves all predictors; \alert{Lasso ($L_1$)} yields exact sparsity via $L_1$ corner geometry.
+        \item \alert{Elastic-Net} combines both penalties and excels with correlated financial/economic predictors.
+        \item Always standardise predictors \emph{inside} the cross-validation pipeline.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{block}{Recommended exercises}
+        \small
+        \begin{enumerate}
+          \item \textbf{ISLP Ch.~6}: Exercises 2, 3, 4 (sketch bias, variance, train/test RSS as $\lambda$ increases).
+          \item \textbf{Derivation}: Show $\hat{\vbeta}^{\text{Ridge}}$ is biased with $\Var(\hat{\vbeta}^{\text{Ridge}}) \preceq \Var(\hat{\vbeta}_{\text{OLS}})$.
+          \item \textbf{Python lab}: Fit Ridge, Lasso, and Elastic-Net on \texttt{College} (predict \texttt{Apps}); plot the Lasso coefficient path vs.\ $\log(\lambda)$.
+        \end{enumerate}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\end{document}

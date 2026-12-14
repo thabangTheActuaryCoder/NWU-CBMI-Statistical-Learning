@@ -1,0 +1,44 @@
+# Preface {.unnumbered}
+
+::: {.nwu-banner}
+![](images/nwu-logo-white.png)
+
+## Statistical Learning with Applications in Python
+
+Faculty of Natural and Agricultural Sciences · Centre for Business Mathematics and Informatics (CBMI) · North-West University (NWU)
+:::
+
+Welcome to the postgraduate Honours course notes for **Statistical Learning with Applications in Python**, prepared for the **Centre for Business Mathematics and Informatics (CBMI)** at **North-West University (NWU)**.
+
+In this set of course notes we will:
+
+1. Develop the core statistical theory underpinning supervised learning, neural networks, and unsupervised learning;
+2. Derive estimation, regularisation, and model-selection procedures mathematically; and
+3. Implement modern workflows in **Python** using `numpy`, `pandas`, `statsmodels`, `scikit-learn`, `xgboost`, and `torch`.
+
+::: {.callout-note}
+## Primary Textbooks
+These notes align with ***An Introduction to Statistical Learning: with Applications in Python*** [@james2023islp] (**ISLP**) and ***The Elements of Statistical Learning*** [@hastie2009esl] (**ESL**), both freely available online. Additional deep-learning references draw from @goodfellow2016deep and @bishop2006prml.
+:::
+
+## Course Roadmap & Lecture Slides
+
+| Section | Chapter | Core Topics | ISLP Alignment | Slides |
+| :--- | :--- | :--- | :--- | :---: |
+| **Section A** | 1. Supervised Learning & Validation | Bias–variance trade-off, Validation Set, LOOCV, $k$-Fold CV, Bootstrap | Ch. 2 & Ch. 5 | [PDF](slides-pdf/L01_Supervised_Learning_Validation.pdf) |
+| **Section A** | 2. Linear Model Selection & Regularisation | OLS, $C_p$/AIC/BIC, Ridge ($L_2$), Lasso ($L_1$), Elastic-Net | Ch. 3 & Ch. 6 | [PDF](slides-pdf/L02_Linear_Selection_Regularisation.pdf) |
+| **Section A** | 3. Classification Models & Evaluation | Logistic regression, MLE, LDA/QDA, confusion matrices, ROC/AUC, PR curves | Ch. 4 | [PDF](slides-pdf/L03_Classification_Models_Evaluation.pdf) |
+| **Section A** | 4. Non-Linear Models & KNN | Polynomials, splines, GAMs, $K$-Nearest Neighbours, curse of dimensionality | Ch. 7 & §3.5 | [PDF](slides-pdf/L04_NonLinear_Models_KNN.pdf) |
+| **Section A** | 5. Tree-Based Methods & Boosting | CART, pruning, Bagging, Random Forests, Gradient Boosting, XGBoost, PDPs | Ch. 8 | [PDF](slides-pdf/L05_Trees_Ensembles_Boosting.pdf) |
+| **Section B** | 6. Neural Networks & Deep Learning | Perceptrons, MLPs, backpropagation, regularisation, dropout, CNNs/RNNs | Ch. 10 | [PDF](slides-pdf/L06_Neural_Networks_Deep_Learning.pdf) |
+| **Section C** | 7. Unsupervised Learning | PCA/SVD, matrix completion, Association Rules, $K$-Means, Hierarchical Clustering | Ch. 12 | [PDF](slides-pdf/L07_Unsupervised_Learning.pdf) |
+
+## Python Environment
+
+To run the code examples locally, install the core course stack:
+
+```bash
+pip install numpy pandas matplotlib scipy scikit-learn statsmodels xgboost torch mlxtend ISLP
+```
+
+Happy learning!

@@ -1,0 +1,271 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage{nwu-cbmi-beamer}
+
+\setlecturefooter{Lecture 3: Classification Models \& Evaluation}
+
+\begin{document}
+
+\nwutitleframe
+  {SECTION A \quad|\quad LECTURE 3 OF 7}
+  {Classification Models\\\& Model Evaluation}
+  {Logistic regression, generative classifiers (LDA/QDA), ROC/AUC, and penalised classification}
+  {James, Witten, Hastie, Tibshirani \& Taylor (2023), \emph{ISLP}, Chapter 4}
+  {BSc Honours BMI / Risk Analytics / Data Science \quad|\quad Statistical Learning with Python}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Lecture roadmap \& learning outcomes}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \textbf{Learning outcomes.} After this lecture you should be able to:
+      \begin{itemize}
+        \item formulate binary and multinomial \alert{logistic regression} via log-odds and maximum likelihood;
+        \item derive linear and quadratic decision boundaries for \alert{LDA and QDA};
+        \item evaluate classifiers with confusion matrices, \alert{ROC/AUC}, Gini, KS, and Precision--Recall curves;
+        \item fit regularised logistic regression ($L_1/L_2$) and tune probability thresholds to business costs.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{block}{ISLP \& course alignment}
+        \small
+        \textbf{ISLP Ch.~4}: Classification (§4.1--4.7)\\[3pt]
+        \textbf{Python stack}: \texttt{statsmodels}, \texttt{sklearn.linear\_model}, \texttt{sklearn.discriminant\_analysis}, \texttt{sklearn.metrics}\\[3pt]
+        \textbf{CBMI lens}: credit default (\texttt{Default}), fraud detection, lapse modelling
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\sectiondivider{1. Logistic Regression}{Modelling class probabilities via the logit link and MLE \quad \islpref{ISLP §4.2--4.3}}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Why not linear regression? The logistic model \hfill \islpref{ISLP §4.2--4.3}}
+  Using OLS for $Y \in \{0, 1\}$ violates $[0, 1]$ probability bounds, suffers heteroscedasticity, and imposes arbitrary numerical ordering when $K > 2$.
+  \begin{block}{Logistic Regression Model}
+    \[
+      p(\vx) = \Pr(Y = 1 \mid \vX = \vx) = \frac{\exp(\beta_0 + \vbeta^\top \vx)}{1 + \exp(\beta_0 + \vbeta^\top \vx)} = \sigma(\beta_0 + \vbeta^\top \vx),
+    \]
+    equivalently linear in the \alert{log-odds (logit)}:
+    \[
+      \operatorname{logit}\bigl(p(\vx)\bigr) = \ln\!\left(\frac{p(\vx)}{1 - p(\vx)}\right) = \beta_0 + \beta_1 x_1 + \dots + \beta_p x_p.
+    \]
+  \end{block}
+  \begin{itemize}
+    \item \textbf{Odds ratio interpretation}: a 1-unit increase in $x_j$ multiplies the odds $\frac{p}{1-p}$ by $\exp(\beta_j)$ (holding other predictors fixed).
+    \item \textbf{Decision boundary}: setting $p(\vx) = \tau$ yields the hyperplane $\beta_0 + \vbeta^\top \vx = \ln\!\left(\frac{\tau}{1-\tau}\right)$.
+  \end{itemize}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Maximum Likelihood Estimation \& Multiclass Softmax \hfill \islpref{ISLP §4.3.2--4.3.5}}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \textbf{Binary log-likelihood (Bernoulli):}
+      \[
+        \ell(\vbeta) = \sum_{i=1}^{n}\Bigl[y_i \ln p(\vx_i) + (1 - y_i)\ln\bigl(1 - p(\vx_i)\bigr)\Bigr].
+      \]
+      \begin{itemize}
+        \item $-\ell(\vbeta)$ is strictly convex (absent complete separation) and equals \alert{binary cross-entropy}.
+        \item No closed form; solved via \textbf{Newton--Raphson / IRLS} or L-BFGS.
+        \item \textbf{Inference}: asymptotic normality $\hat{\vbeta} \approx \mathcal{N}(\vbeta, \mathcal{I}(\hat{\vbeta})^{-1})$ gives Wald $z$-stats and likelihood-ratio (deviance) tests.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{block}{Multinomial (Softmax) Extension}
+        \small
+        For $K$ unordered classes:
+        \[
+          \Pr(Y = k \mid \vx) = \frac{e^{\beta_{k0} + \vbeta_k^\top \vx}}{\sum_{l=1}^{K} e^{\beta_{l0} + \vbeta_l^\top \vx}},
+        \]
+        which is invariant to adding a constant vector to all $\vbeta_k$ (identifiability via baseline class $K$ or $L_2$ regularisation).
+      \end{block}
+      \vspace{2pt}
+      {\footnotesize\textcolor{nwugrey}{\textbf{Warning:} Under quasi-complete separation, unregularised MLE diverges ($\|\hat{\vbeta}\| \to \infty$); regularisation stabilises estimation.}}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\sectiondivider{2. Generative Classifiers: LDA, QDA \& Naive Bayes}{Bayes' theorem and Gaussian class densities \quad \islpref{ISLP §4.4}}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Linear \& Quadratic Discriminant Analysis \hfill \islpref{ISLP §4.4}}
+  Model class priors $\pi_k = \Pr(Y = k)$ and class-conditional densities $f_k(\vx) = p(\vx \mid Y = k)$ via Bayes' rule:
+  \[
+    \Pr(Y = k \mid \vX = \vx) = \frac{\pi_k f_k(\vx)}{\sum_{l=1}^{K} \pi_l f_l(\vx)}.
+  \]
+  Assume $\vX \mid (Y = k) \sim \mathcal{N}_p(\bm{\mu}_k, \bm{\Sigma}_k)$.
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{LDA (Shared $\bm{\Sigma}_k = \bm{\Sigma}$)}
+        \small
+        Quadratic term $-\frac{1}{2}\vx^\top \bm{\Sigma}^{-1}\vx$ cancels across classes, giving a \alert{linear} discriminant:
+        \[
+          \delta_k(\vx) = \vx^\top \bm{\Sigma}^{-1}\bm{\mu}_k - \tfrac{1}{2}\bm{\mu}_k^\top \bm{\Sigma}^{-1}\bm{\mu}_k + \ln \pi_k.
+        \]
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{QDA (Class-specific $\bm{\Sigma}_k$)}
+        \small
+        Retains quadratic curvature:
+        \[
+          \delta_k(\vx) = -\tfrac{1}{2}(\vx - \bm{\mu}_k)^\top \bm{\Sigma}_k^{-1}(\vx - \bm{\mu}_k) - \tfrac{1}{2}\ln|\bm{\Sigma}_k| + \ln \pi_k.
+        \]
+        Estimates $Kp(p+1)/2$ covariance parameters $\Rightarrow$ higher variance!
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{4pt}
+  \textbf{Naive Bayes}: assumes conditional independence $f_k(\vx) = \prod_{j=1}^{p} f_{kj}(x_j)$ --- dramatic variance reduction in high $p$ (e.g.\ text/document classification).
+\end{frame}
+
+% -------------------------------------------------------------------------
+\sectiondivider{3. Classifier Evaluation \& Regularisation}{Thresholds, ROC/AUC, class imbalance, and $L_1/L_2$ logistic regression \quad \islpref{ISLP §4.4.3}}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Confusion matrix, thresholds \& performance metrics}
+  Given a probability threshold $\tau \in (0, 1)$, predict $\hat{y}_i = \mathbf{1}(\hat{p}(\vx_i) \ge \tau)$:
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{table}
+        \centering
+        \footnotesize
+        \begin{tabular}{@{}lcc@{}}
+          \toprule
+          & \textbf{Actual $Y=1$} & \textbf{Actual $Y=0$} \\
+          \midrule
+          \textbf{Pred $\hat{Y}=1$} & TP & FP (Type I) \\
+          \textbf{Pred $\hat{Y}=0$} & FN (Type II) & TN \\
+          \bottomrule
+        \end{tabular}
+      \end{table}
+      \vspace{2pt}
+      \small
+      \begin{itemize}
+        \item \textbf{Sensitivity / Recall / TPR}: $\frac{\mathrm{TP}}{\mathrm{TP}+\mathrm{FN}}$
+        \item \textbf{Specificity / TNR}: $\frac{\mathrm{TN}}{\mathrm{TN}+\mathrm{FP}}$
+        \item \textbf{Precision / PPV}: $\frac{\mathrm{TP}}{\mathrm{TP}+\mathrm{FP}}$
+        \item \textbf{F1-Score}: $\frac{2\,\mathrm{Precision}\cdot\mathrm{Recall}}{\mathrm{Precision}+\mathrm{Recall}}$
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{alertblock}{Why accuracy fails on imbalanced risk data}
+        \small
+        In the ISLP \texttt{Default} dataset, only \alert{3.33\%} of customers default. A trivial classifier predicting ``No'' for everyone achieves \textbf{96.67\% accuracy} with \textbf{0\% sensitivity}!
+      \end{alertblock}
+      \vspace{3pt}
+      \textbf{Cost-sensitive decision rule:}
+      If false negatives cost $C_{\text{FN}}$ and false positives cost $C_{\text{FP}}$, the Bayes-optimal threshold is:
+      \[
+        \tau^* = \frac{C_{\text{FP}}}{C_{\text{FP}} + C_{\text{FN}}}.
+      \]
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{ROC Curve, AUC, Gini \& Precision--Recall \hfill \islpref{ISLP Fig.~4.8}}
+  \begin{columns}[T]
+    \begin{column}{0.50\textwidth}
+      \centering
+      \begin{tikzpicture}
+        \begin{axis}[
+          width=6.6cm, height=4.8cm,
+          xlabel={\scriptsize False Positive Rate ($1 - \text{Specificity}$)},
+          ylabel={\scriptsize True Positive Rate (Sensitivity)},
+          xmin=0, xmax=1, ymin=0, ymax=1,
+          grid=major, grid style={black!10},
+          legend style={font=\tiny,at={(0.97,0.05)},anchor=south east,fill=white,draw=nwugrey!40}
+        ]
+          \addplot[nwupurple,very thick,smooth] coordinates {(0,0) (0.04,0.48) (0.10,0.72) (0.20,0.86) (0.40,0.95) (0.70,0.99) (1,1)};
+          \addlegendentry{Model A (AUC = 0.91)}
+          \addplot[accent,thick,smooth] coordinates {(0,0) (0.12,0.38) (0.28,0.62) (0.50,0.80) (0.75,0.92) (1,1)};
+          \addlegendentry{Model B (AUC = 0.74)}
+          \addplot[dashed,nwugrey,thick] coordinates {(0,0) (1,1)};
+          \addlegendentry{Random (AUC = 0.50)}
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \textbf{Threshold-free rank metrics:}
+      \begin{itemize}
+        \item \textbf{ROC--AUC}: probability that a randomly drawn positive scores higher than a randomly drawn negative:
+          \[
+            \mathrm{AUC} = \Pr\!\bigl(\hat{p}(\vx^+) > \hat{p}(\vx^-)\bigr).
+          \]
+        \item \textbf{Gini coefficient} (banking standard): $\mathrm{Gini} = 2\cdot\mathrm{AUC} - 1$.
+        \item \textbf{KS statistic}: $\max_\tau |\mathrm{TPR}(\tau) - \mathrm{FPR}(\tau)|$.
+        \item \textbf{PR--AUC}: preferred over ROC when positives are very rare ($< 1\%$ fraud), because FPR hides large FP counts.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Regularised Logistic Regression}
+  Just as in linear regression, we penalise the negative log-likelihood to control variance, prevent separation, and perform feature selection:
+  \[
+    \hat{\vbeta}_{\text{reg}}
+    = \argmin_{\beta_0, \vbeta} \left\{ -\frac{1}{n}\sum_{i=1}^{n}\Bigl[y_i \ln p(\vx_i) + (1 - y_i)\ln\bigl(1 - p(\vx_i)\bigr)\Bigr] + \lambda P_\alpha(\vbeta) \right\},
+  \]
+  where $P_\alpha(\vbeta) = \alpha \|\vbeta\|_1 + \frac{1-\alpha}{2}\|\vbeta\|_2^2$.
+  \begin{itemize}
+    \item \textbf{Scikit-learn convention}: \texttt{LogisticRegression} uses inverse strength $C = 1/(n\lambda)$; \alert{smaller $C$ means stronger regularisation}.
+    \item \textbf{Calibration check}: strong shrinkage compresses extreme probabilities toward $\bar{y}$; always check Brier score $\frac{1}{n}\sum (y_i - \hat{p}_i)^2$ and calibration curves in credit/insurance pricing.
+  \end{itemize}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t,fragile]{Python application: Regularised Logistic, LDA \& ROC--AUC \hfill \pybadge{ISLP §4.7}}
+  Comparing Logistic Regression ($L_1/L_2$) and LDA on the ISLP \texttt{Default} credit dataset:
+  \begin{pythoncode}
+import pandas as pd
+from ISLP import load_data
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegressionCV
+from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
+from sklearn.metrics import roc_auc_score, average_precision_score
+
+df = load_data("Default")
+X = pd.get_dummies(df[["balance", "income", "student"]], drop_first=True)
+y = (df["default"] == "Yes").astype(int)
+X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.3, stratify=y, random_state=4026)
+
+logit = make_pipeline(StandardScaler(),
+                      LogisticRegressionCV(Cs=20, cv=5, scoring="roc_auc")).fit(X_tr, y_tr)
+lda = make_pipeline(StandardScaler(), LinearDiscriminantAnalysis()).fit(X_tr, y_tr)
+
+for name, mdl in [("Logit-L2", logit), ("LDA", lda)]:
+    prob = mdl.predict_proba(X_te)[:, 1]
+    print(f"{name:9s} | ROC-AUC={roc_auc_score(y_te, prob):.4f} | PR-AUC={average_precision_score(y_te, prob):.4f}")
+  \end{pythoncode}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Summary \& self-study exercises}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \textbf{Key takeaways}
+      \begin{itemize}
+        \item \alert{Logistic regression} models log-odds directly via convex MLE; coefficients yield interpretable odds ratios.
+        \item \alert{LDA} shines when classes are approximately Gaussian and well-separated; \alert{QDA} relaxes equal covariances at a variance cost.
+        \item Never rely on raw accuracy under class imbalance --- use \alert{ROC--AUC, Gini, PR--AUC}, and cost-aligned thresholds $\tau^*$.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{block}{Recommended exercises}
+        \small
+        \begin{enumerate}
+          \item \textbf{ISLP Ch.~4}: Exercises 5, 6, 9 (odds vs.\ probability).
+          \item \textbf{Derivation}: Show that for two Gaussian classes with equal $\bm{\Sigma}$, the Bayes log-posterior-odds is linear in $\vx$.
+          \item \textbf{Python lab}: On \texttt{Default}, compare threshold $\tau = 0.5$ vs.\ $\tau = 0.1$ via confusion matrices, F1, and expected credit loss.
+        \end{enumerate}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\end{document}

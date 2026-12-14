@@ -1,0 +1,183 @@
+% NWU CBMI Honours Statistical Learning — Shared Beamer Style
+% Matches official NWU corporate identity & CBMI postgraduate presentation template
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{nwu-cbmi-beamer}[2026/12/13 NWU CBMI Statistical Learning Beamer Theme]
+
+\RequirePackage[T1]{fontenc}
+\RequirePackage{lmodern}
+\RequirePackage{amsmath,amssymb,bm}
+\RequirePackage{booktabs}
+\RequirePackage{tabularx}
+\RequirePackage{colortbl}
+\RequirePackage{graphicx}
+\RequirePackage{listings}
+\RequirePackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,decorations.pathreplacing,shapes.geometric,fit,backgrounds}
+\RequirePackage{pgfplots}
+\pgfplotsset{compat=1.17}
+
+% --- NWU Corporate & CBMI Palette ---
+\definecolor{nwupurple}{HTML}{722A82}
+\definecolor{nwudark}{HTML}{4A1B55}
+\definecolor{nwugrey}{HTML}{5F6B73}
+\definecolor{nwulight}{HTML}{F3EEF5}
+\definecolor{accent}{HTML}{D9822B}
+\definecolor{nwuteel}{HTML}{1B7A78}
+\definecolor{codebg}{HTML}{F7F5FA}
+\definecolor{codeborder}{HTML}{D8C9DF}
+\definecolor{codekw}{HTML}{6B1D7B}
+\definecolor{codestr}{HTML}{1B7A78}
+\definecolor{codecmt}{HTML}{6E7A82}
+
+% --- Beamer Theme Settings ---
+\setbeamercolor{structure}{fg=nwupurple}
+\setbeamercolor{normal text}{fg=black!85}
+\setbeamercolor{alerted text}{fg=accent}
+\setbeamercolor{block title}{bg=nwupurple,fg=white}
+\setbeamercolor{block body}{bg=nwulight,fg=black!85}
+\setbeamercolor{block title example}{bg=nwugrey,fg=white}
+\setbeamercolor{block body example}{bg=black!4,fg=black!85}
+\setbeamercolor{block title alerted}{bg=accent,fg=white}
+\setbeamercolor{block body alerted}{bg=accent!10,fg=black!85}
+\setbeamertemplate{blocks}[rounded][shadow=false]
+\setbeamertemplate{itemize items}{\color{nwupurple}$\blacktriangleright$}
+\setbeamertemplate{itemize subitem}{\color{nwugrey}\textbullet}
+\setbeamertemplate{enumerate items}[circle]
+\setbeamercolor{item projected}{bg=nwupurple,fg=white}
+\setbeamertemplate{navigation symbols}{}
+\setbeamerfont{frametitle}{series=\bfseries,size=\large}
+\setbeamerfont{footline}{size=\tiny}
+
+% --- Python Code Listings Styling ---
+\lstdefinestyle{pythonnwu}{
+  language=Python,
+  basicstyle=\ttfamily\scriptsize,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{codeborder},
+  frameround=tttt,
+  framesep=4pt,
+  xleftmargin=4pt,
+  xrightmargin=4pt,
+  keywordstyle=\color{codekw}\bfseries,
+  stringstyle=\color{codestr},
+  commentstyle=\color{codecmt}\itshape,
+  showstringspaces=false,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  aboveskip=4pt,
+  belowskip=4pt,
+  morekeywords={as,with,True,False,None,yield,lambda}
+}
+\lstnewenvironment{pythoncode}[1][]{\lstset{style=pythonnwu,#1}}{}
+
+% --- Metadata Macros ---
+\newcommand{\lecturecode}{Honours Statistical Learning (Python)}
+\newcommand{\lecturefooter}{Statistical Learning with Python}
+\newcommand{\setlecturefooter}[1]{\renewcommand{\lecturefooter}{#1}}
+
+% --- Convenience Math Macros ---
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\Bias}{\operatorname{Bias}}
+\newcommand{\MSE}{\operatorname{MSE}}
+\newcommand{\RSS}{\operatorname{RSS}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\argmin}{\operatorname*{arg\,min}}
+\newcommand{\argmax}{\operatorname*{arg\,max}}
+\newcommand{\vx}{\bm{x}}
+\newcommand{\vy}{\bm{y}}
+\newcommand{\vbeta}{\bm{\beta}}
+\newcommand{\vX}{\bm{X}}
+\newcommand{\vW}{\bm{W}}
+\newcommand{\vb}{\bm{b}}
+\newcommand{\vz}{\bm{z}}
+\newcommand{\va}{\bm{a}}
+\newcommand{\vdelta}{\bm{\delta}}
+
+% --- Reference Pill Badge ---
+\newcommand{\islpref}[1]{%
+  \tikz[baseline=(char.base)]{%
+    \node[shape=rectangle,rounded corners=2pt,fill=nwulight,draw=nwupurple!50,
+          inner xsep=4pt,inner ysep=1.5pt,font=\tiny\bfseries,text=nwupurple] (char) {#1};}}
+
+\newcommand{\pybadge}[1]{%
+  \tikz[baseline=(char.base)]{%
+    \node[shape=rectangle,rounded corners=2pt,fill=nwuteel!12,draw=nwuteel!60,
+          inner xsep=4pt,inner ysep=1.5pt,font=\tiny\bfseries,text=nwuteel] (char) {#1};}}
+
+% --- Header Banner with Official NWU White Logo ---
+\setbeamertemplate{frametitle}{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[nwupurple] (current page.north west) rectangle ([yshift=-1.12cm]current page.north east);
+    \node[anchor=west,text=white,font=\large\bfseries] at ([xshift=0.55cm,yshift=-0.56cm]current page.north west) {\insertframetitle};
+    \node[anchor=east] at ([xshift=-0.38cm,yshift=-0.56cm]current page.north east)
+      {\includegraphics[height=0.50cm]{../style/logos/nwu-logo-white.png}};
+  \end{tikzpicture}%
+  \vspace*{0.78cm}}
+
+% Compact display math spacing for crisp 16:9 lecture slides
+\AtBeginDocument{%
+  \setlength{\abovedisplayskip}{5pt plus 2pt minus 2pt}%
+  \setlength{\belowdisplayskip}{5pt plus 2pt minus 2pt}%
+  \setlength{\abovedisplayshortskip}{3pt plus 1pt minus 1pt}%
+  \setlength{\belowdisplayshortskip}{3pt plus 1pt minus 1pt}%
+}
+
+% --- Clean CBMI Footline ---
+\setbeamertemplate{footline}{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \draw[nwupurple,line width=0.4pt] ([xshift=0.6cm,yshift=0.52cm]current page.south west) -- ([xshift=-0.6cm,yshift=0.52cm]current page.south east);
+    \node[anchor=west,text=nwugrey,font=\tiny] at ([xshift=0.6cm,yshift=0.28cm]current page.south west)
+      {\lecturefooter \quad|\quad Centre for Business Mathematics and Informatics, NWU};
+    \node[anchor=east,text=nwugrey,font=\tiny] at ([xshift=-0.6cm,yshift=0.28cm]current page.south east)
+      {\insertframenumber\,/\,\inserttotalframenumber};
+  \end{tikzpicture}}
+
+% --- Standard NWU CBMI Title Slide ---
+% Usage: \nwutitleframe{Lecture Tag}{Main Title}{Subtitle}{ISLP Reading}{Bottom Bar Text}
+\newcommand{\nwutitleframe}[5]{%
+  {\setbeamertemplate{footline}{}
+  \begin{frame}[plain]
+    \begin{tikzpicture}[remember picture,overlay]
+      \fill[nwupurple] ([yshift=1.05cm]current page.south west) rectangle (current page.south east);
+      \fill[accent] ([yshift=1.05cm]current page.south west) rectangle ([yshift=1.12cm]current page.south east);
+      \node[anchor=north west] at ([xshift=0.8cm,yshift=-0.65cm]current page.north west)
+        {\includegraphics[height=1.05cm]{../style/logos/nwu-logo-purple.png}};
+      \node[anchor=north west,align=left,text=nwugrey,font=\footnotesize] at ([xshift=0.8cm,yshift=-1.9cm]current page.north west)
+        {\textbf{Centre for Business Mathematics and Informatics}\\Faculty of Natural and Agricultural Sciences};
+      \node[anchor=north east,align=right,text=accent,font=\scriptsize\bfseries] at ([xshift=-0.8cm,yshift=-0.75cm]current page.north east)
+        {#1};
+      \node[anchor=west,align=left,text=nwupurple,font=\LARGE\bfseries,text width=13.8cm] at ([xshift=0.8cm,yshift=0.55cm]current page.west)
+        {#2};
+      \node[anchor=west,align=left,text=black!75,font=\normalsize,text width=13.5cm] at ([xshift=0.8cm,yshift=-0.85cm]current page.west)
+        {#3};
+      \node[anchor=west,align=left,text=nwugrey,font=\footnotesize] at ([xshift=0.8cm,yshift=-1.55cm]current page.west)
+        {\textbf{Primary text:} #4};
+      \node[anchor=west,align=left,text=black!80,font=\small] at ([xshift=0.8cm,yshift=-2.35cm]current page.west)
+        {\textbf{Thabang Bongani Junior Baloyi} \quad|\quad \textcolor{nwugrey}{Lecturer, CBMI (NWU)}};
+      \node[anchor=west,text=white,font=\footnotesize] at ([xshift=0.8cm,yshift=0.52cm]current page.south west)
+        {#5};
+    \end{tikzpicture}
+  \end{frame}
+  }}
+
+% --- Clean Section Divider Slide ---
+\newcommand{\sectiondivider}[2]{%
+  {\setbeamertemplate{footline}{}
+  \begin{frame}[plain]
+    \begin{tikzpicture}[remember picture,overlay]
+      \fill[nwudark] (current page.south west) rectangle (current page.north east);
+      \fill[nwupurple] (current page.south west) rectangle ([xshift=0.45cm]current page.north west);
+      \fill[accent] ([xshift=0.45cm]current page.south west) rectangle ([xshift=0.58cm]current page.north west);
+      \node[anchor=north east] at ([xshift=-0.6cm,yshift=-0.55cm]current page.north east)
+        {\includegraphics[height=0.65cm]{../style/logos/nwu-logo-white.png}};
+      \node[anchor=west,align=left,text=white,font=\huge\bfseries,text width=13cm] at ([xshift=1.3cm,yshift=0.4cm]current page.west)
+        {#1};
+      \node[anchor=west,align=left,text=nwulight,font=\normalsize,text width=12.5cm] at ([xshift=1.3cm,yshift=-0.9cm]current page.west)
+        {#2};
+    \end{tikzpicture}
+  \end{frame}
+  }}

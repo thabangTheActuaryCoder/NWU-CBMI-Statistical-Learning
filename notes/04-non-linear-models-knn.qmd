@@ -1,0 +1,73 @@
+# Non-Linear Models & K-Nearest Neighbours {#sec-nonlinear}
+
+::: {.chapter-meta}
+[ISLP Ch. 7 & §3.5]{.nwu-pill}
+[scikit-learn · scipy]{.nwu-pill .nwu-pill-teal}
+[[Lecture Slides (PDF)](slides-pdf/L04_NonLinear_Models_KNN.pdf)]{.nwu-pill}
+:::
+
+Linearity is often an overly restrictive assumption. Basis expansions, splines, Generalised Additive Models (GAMs), and local non-parametric methods relax linearity while preserving interpretability and variance control [@james2023islp].
+
+## Polynomials, Splines & GAMs
+
+- **Polynomial Regression:** Expands $x$ into $\{x, x^2, \dots, x^d\}$; globally sensitive to boundary observations for high $d$.
+- **Regression Splines:** Fit piecewise degree-$d$ polynomials joined at $K$ interior **knots** $\xi_1 < \dots < \xi_K$ with continuous derivatives up to order $d-1$. A cubic spline has $K + 4$ degrees of freedom.
+- **Natural Cubic Splines:** Impose linearity beyond the boundary knots, sharply reducing boundary variance.
+- **Smoothing Splines:** Minimise the penalised roughness objective over all twice-differentiable functions $g$:
+  $$
+  \sum_{i=1}^n \big(y_i - g(x_i)\big)^2 + \lambda \int \big(g''(t)\big)^2 \, dt,
+  $$
+  whose unique minimiser is a natural cubic spline with knots at every distinct $x_i$.
+- **Generalised Additive Models (GAMs):** Model the response additively across predictors:
+  $$
+  y_i = \beta_0 + \sum_{j=1}^p f_j(x_{ij}) + \varepsilon_i.
+  $$
+
+## K-Nearest Neighbours (KNN) & Curse of Dimensionality
+
+Given a query point $\mathbf{x}_0$ and its $K$ nearest training neighbours $\mathcal{N}_0$:
+
+- **KNN Regression:** $\hat{f}(\mathbf{x}_0) = \frac{1}{K}\sum_{i \in \mathcal{N}_0} y_i$.
+- **KNN Classification:** Assigns the majority class in $\mathcal{N}_0$.
+
+Small $K$ yields low bias and high variance; large $K$ yields smoother boundaries with higher bias. In high dimensions $p$, the volume of a hypercube covering a fraction $r$ of the data has side length $r^{1/p} \to 1$, destroying locality (**curse of dimensionality**).
+
+```{python}
+#| label: fig-splines-knn
+#| fig-cap: "Comparison of cubic B-spline regression against K-Nearest Neighbours (K=3 vs K=20) on nonlinear data."
+
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.preprocessing import SplineTransformer
+from sklearn.linear_model import Ridge
+from sklearn.neighbors import KNeighborsRegressor
+from sklearn.pipeline import make_pipeline
+
+rng = np.random.default_rng(2027)
+X = np.sort(rng.uniform(0, 10, size=120)).reshape(-1, 1)
+f_true = lambda x: np.sin(x) + 0.25 * np.cos(2.5 * x)
+y = f_true(X[:, 0]) + rng.normal(0, 0.25, size=len(X))
+
+grid = np.linspace(0, 10, 300).reshape(-1, 1)
+
+spline_mod = make_pipeline(SplineTransformer(n_knots=6, degree=3), Ridge(alpha=1e-2)).fit(X, y)
+knn3 = KNeighborsRegressor(n_neighbors=3).fit(X, y)
+knn20 = KNeighborsRegressor(n_neighbors=20).fit(X, y)
+
+fig, ax = plt.subplots(figsize=(7.8, 4.2))
+ax.scatter(X, y, s=18, alpha=0.45, color="#5F6B73", label="Observed data")
+ax.plot(grid, f_true(grid[:, 0]), "k--", lw=1.4, label="True $f(x)$")
+ax.plot(grid, spline_mod.predict(grid), color="#722A82", lw=2.4, label="Cubic B-Spline")
+ax.plot(grid, knn3.predict(grid), color="#D9822B", lw=1.5, alpha=0.85, label="KNN ($K=3$)")
+ax.plot(grid, knn20.predict(grid), color="#1B7A78", lw=2.0, label="KNN ($K=20$)")
+ax.set(xlabel="$x$", ylabel="$y$", title="Splines vs. K-Nearest Neighbours")
+ax.legend(frameon=False, fontsize=8.5)
+ax.grid(alpha=0.25)
+plt.tight_layout()
+plt.show()
+```
+
+## Homework Exercises
+
+1. Derive the truncated power basis representation of a cubic spline with $K$ knots $\xi_1, \dots, \xi_K$ and verify it has $K + 4$ basis functions.
+2. Demonstrate via simulation in Python how the expected nearest-neighbour distance in $[0,1]^p$ grows as $p$ increases from $1$ to $50$.

@@ -1,0 +1,74 @@
+# Neural Networks & Deep Learning {#sec-neural-nets}
+
+::: {.chapter-meta}
+[ISLP Ch. 10]{.nwu-pill}
+[numpy · scikit-learn · torch]{.nwu-pill .nwu-pill-teal}
+[[Lecture Slides (PDF)](slides-pdf/L06_Neural_Networks_Deep_Learning.pdf)]{.nwu-pill}
+:::
+
+Deep neural networks learn hierarchical non-linear feature representations by composing affine transformations with element-wise activation functions [@james2023islp; @goodfellow2016deep].
+
+## Feedforward Multilayer Perceptrons (MLPs)
+
+An $L$-layer feedforward network maps input $\mathbf{a}^{(0)} = \mathbf{x}$ through hidden layers $\ell = 1, \dots, L-1$ to output $\hat{\mathbf{y}} = \mathbf{a}^{(L)}$:
+
+$$
+\mathbf{z}^{(\ell)} = \mathbf{W}^{(\ell)}\mathbf{a}^{(\ell-1)} + \mathbf{b}^{(\ell)}, \qquad
+\mathbf{a}^{(\ell)} = \phi_\ell\!\big(\mathbf{z}^{(\ell)}\big).
+$$
+
+Common activation functions $\phi(z)$ include:
+
+- **ReLU:** $\phi(z) = \max(0, z)$ (default for hidden layers; avoids vanishing gradients for $z > 0$)
+- **Sigmoid:** $\sigma(z) = \frac{1}{1 + e^{-z}}$ (binary classification output)
+- **Softmax:** $\operatorname{softmax}(\mathbf{z})_k = \frac{e^{z_k}}{\sum_j e^{z_j}}$ (multi-class probability output)
+
+## Backpropagation & Optimisation
+
+Given a differentiable loss $\mathcal{L}(\boldsymbol{\theta}) = \frac{1}{n}\sum_{i=1}^n L(y_i, \hat{y}_i)$, the chain rule propagates output error sensitivities $\boldsymbol{\delta}^{(\ell)} = \frac{\partial L}{\partial \mathbf{z}^{(\ell)}}$ backwards:
+
+$$
+\boldsymbol{\delta}^{(\ell)} = \Big(\big(\mathbf{W}^{(\ell+1)}\big)^\top \boldsymbol{\delta}^{(\ell+1)}\Big) \odot \phi_\ell'\!\big(\mathbf{z}^{(\ell)}\big),
+$$
+
+yielding parameter gradients $\frac{\partial L}{\partial \mathbf{W}^{(\ell)}} = \boldsymbol{\delta}^{(\ell)} (\mathbf{a}^{(\ell-1)})^\top$ and $\frac{\partial L}{\partial \mathbf{b}^{(\ell)}} = \boldsymbol{\delta}^{(\ell)}$. Parameters are updated with mini-batch **Stochastic Gradient Descent (SGD)**, momentum, or **Adam**, regularised via weight decay ($L_2$), **Dropout**, and early stopping.
+
+## Non-Linear Decision Boundary with an MLP in Python
+
+```{python}
+#| label: fig-mlp-moons
+#| fig-cap: "Decision boundary learned by a two-hidden-layer MLP on the non-linearly separable two-moons dataset."
+
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.datasets import make_moons
+from sklearn.neural_network import MLPClassifier
+from sklearn.preprocessing import StandardScaler
+from sklearn.pipeline import make_pipeline
+
+X, y = make_moons(n_samples=350, noise=0.20, random_state=2027)
+mlp = make_pipeline(
+    StandardScaler(),
+    MLPClassifier(hidden_layer_sizes=(32, 16), activation="relu", alpha=1e-2, max_iter=1000, random_state=2027)
+).fit(X, y)
+
+xx, yy = np.meshgrid(np.linspace(X[:, 0].min() - 0.5, X[:, 0].max() + 0.5, 220),
+                     np.linspace(X[:, 1].min() - 0.5, X[:, 1].max() + 0.5, 220))
+Z = mlp.predict_proba(np.c_[xx.ravel(), yy.ravel()])[:, 1].reshape(xx.shape)
+
+fig, ax = plt.subplots(figsize=(7.2, 4.3))
+cf = ax.contourf(xx, yy, Z, levels=20, cmap="Purples", alpha=0.8)
+ax.contour(xx, yy, Z, levels=[0.5], colors="#D9822B", linewidths=2.2)
+ax.scatter(X[y == 0, 0], X[y == 0, 1], color="#1B7A78", edgecolor="white", s=34, label="Class 0")
+ax.scatter(X[y == 1, 0], X[y == 1, 1], color="#4A1B55", edgecolor="white", s=34, label="Class 1")
+ax.set(xlabel="$x_1$", ylabel="$x_2$", title="MLP Posterior Probability Surface & Decision Boundary")
+ax.legend(frameon=False)
+plt.colorbar(cf, ax=ax, label=r"$\hat{P}(Y = 1 \mid \mathbf{x})$")
+plt.tight_layout()
+plt.show()
+```
+
+## Homework Exercises
+
+1. Derive the exact backpropagation equations for a single-hidden-layer MLP with ReLU hidden units and binary cross-entropy loss.
+2. Compare test accuracy and training loss curves in PyTorch (`torch.nn`) across dropout rates $p \in \{0.0, 0.2, 0.5\}$ and weight decay $\lambda \in \{0, 10^{-3}, 10^{-2}\}$.

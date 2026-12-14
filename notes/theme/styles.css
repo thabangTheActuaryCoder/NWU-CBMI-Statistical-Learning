@@ -1,0 +1,73 @@
+/* NWU CBMI Custom Book Styles */
+.nwu-banner {
+  background: linear-gradient(135deg, #4A1B55 0%, #722A82 65%, #8E3CA0 100%);
+  color: #ffffff;
+  padding: 1.75rem 2rem;
+  border-radius: 10px;
+  border-bottom: 4px solid #D9822B;
+  margin-bottom: 1.75rem;
+}
+
+.nwu-banner img {
+  height: 52px;
+  margin-bottom: 0.9rem;
+  display: block;
+}
+
+.nwu-banner h2 {
+  color: #ffffff !important;
+  margin-top: 0;
+  margin-bottom: 0.35rem;
+  border: none;
+  font-size: 1.55rem;
+}
+
+.nwu-banner p {
+  color: #F3EEF5;
+  margin-bottom: 0;
+  font-size: 0.95rem;
+}
+
+.chapter-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.nwu-pill {
+  display: inline-block;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background-color: #F3EEF5;
+  color: #722A82;
+  border: 1px solid #D8C9DF;
+}
+
+.nwu-pill-teal {
+  background-color: rgba(27, 122, 120, 0.12);
+  color: #1B7A78;
+  border: 1px solid rgba(27, 122, 120, 0.35);
+}
+
+body.quarto-dark .nwu-pill {
+  background-color: rgba(184, 116, 201, 0.18);
+  color: #EADCF0;
+  border-color: rgba(184, 116, 201, 0.45);
+}
+
+body.quarto-dark .nwu-pill-teal {
+  background-color: rgba(56, 178, 172, 0.18);
+  color: #81E6D9;
+  border-color: rgba(56, 178, 172, 0.45);
+}
+
+body {
+  text-align: justify;
+}
+
+pre.sourceCode {
+  border-left: 3px solid #722A82;
+}

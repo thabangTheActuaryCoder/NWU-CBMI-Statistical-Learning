@@ -1,0 +1,279 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage{nwu-cbmi-beamer}
+
+\setlecturefooter{Lecture 5: Trees, Random Forests \& Gradient Boosting}
+
+\begin{document}
+
+\nwutitleframe
+  {SECTION A \quad|\quad LECTURE 5 OF 7}
+  {Tree-Based Methods:\\CART, Random Forests \& Boosting}
+  {Recursive partitioning, cost-complexity pruning, Bagging, Random Forests, GBM, XGBoost \& PDPs}
+  {James, Witten, Hastie, Tibshirani \& Taylor (2023), \emph{ISLP}, Chapter 8}
+  {BSc Honours BMI / Risk Analytics / Data Science \quad|\quad Statistical Learning with Python}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Lecture roadmap \& learning outcomes}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \textbf{Learning outcomes.} After this lecture you should be able to:
+      \begin{itemize}
+        \item derive greedy recursive binary splitting for \alert{regression (RSS)} and \alert{classification (Gini / cross-entropy)} trees;
+        \item apply \alert{cost-complexity pruning} to control single-tree overfitting;
+        \item explain how \alert{Bagging} and \alert{Random Forests} reduce variance via bootstrap decorrelation and compute OOB error;
+        \item derive \alert{Gradient Boosting / XGBoost} sequential residual learning and interpret ensembles via variable importance and \alert{PDPs}.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{block}{ISLP \& course alignment}
+        \small
+        \textbf{ISLP Ch.~8}: Tree-Based Methods (§8.1--8.3)\\[3pt]
+        \textbf{Python stack}: \texttt{sklearn.tree}, \texttt{sklearn.ensemble}, \texttt{sklearn.inspection}, \texttt{xgboost}\\[3pt]
+        \textbf{CBMI lens}: industry workhorses for tabular credit, claims, churn \& fraud
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\sectiondivider{1. Classification \& Regression Trees (CART)}{Recursive binary partitioning and cost-complexity pruning \quad \islpref{ISLP §8.1}}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Regression trees: recursive binary splitting \hfill \islpref{ISLP §8.1.1}}
+  Partition predictor space $\R^p$ into $J$ disjoint boxes $R_1, \dots, R_J$ and predict the leaf mean $\hat{y}_{R_m} = \frac{1}{|R_m|}\sum_{i \in R_m} y_i$ to minimise:
+  \[
+    \RSS = \sum_{m=1}^{J} \sum_{i \in R_m} \left(y_i - \hat{y}_{R_m}\right)^2.
+  \]
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \textbf{Top-down greedy splitting:}
+      Global partitioning is NP-hard, so at each node choose feature $j$ and cutpoint $s$ defining $R_1(j,s) = \{\vx : x_j < s\}$ and $R_2(j,s) = \{\vx : x_j \ge s\}$ to minimise:
+      \[
+        \sum_{i : \vx_i \in R_1(j,s)} (y_i - \hat{y}_{R_1})^2 + \sum_{i : \vx_i \in R_2(j,s)} (y_i - \hat{y}_{R_2})^2.
+      \]
+      \textbf{Why single trees struggle:} low bias when deep, but \alert{high variance} --- small data perturbations alter top splits!
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \centering
+      \begin{tikzpicture}[
+        level distance=1.15cm,
+        level 1/.style={sibling distance=2.8cm},
+        level 2/.style={sibling distance=1.4cm},
+        nodebox/.style={rectangle,rounded corners=2pt,draw=nwupurple,fill=nwulight,font=\tiny\bfseries,inner sep=3pt},
+        leaf/.style={rectangle,rounded corners=2pt,draw=accent,fill=accent!15,font=\tiny\bfseries,inner sep=3pt}
+      ]
+        \node[nodebox] {Years $< 4.5$}
+          child { node[leaf] {$R_1$: 5.11} edge from parent node[left,font=\tiny,text=nwugrey] {Yes} }
+          child { node[nodebox] {Hits $< 117.5$}
+            child { node[leaf] {$R_2$: 6.00} edge from parent node[left,font=\tiny,text=nwugrey] {Yes} }
+            child { node[leaf] {$R_3$: 6.74} edge from parent node[right,font=\tiny,text=nwugrey] {No} }
+            edge from parent node[right,font=\tiny,text=nwugrey] {No}
+          };
+      \end{tikzpicture}
+      \vspace{2pt}
+      {\footnotesize\textcolor{nwugrey}{ISLP \texttt{Hitters} $\log(\text{Salary})$ regression tree.}}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Classification trees \& cost-complexity pruning \hfill \islpref{ISLP §8.1.2}}
+  In leaf $m$, let $\hat{p}_{mk}$ be the proportion of training observations from class $k \in \{1,\dots,K\}$.
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Node impurity criteria:}
+      \begin{itemize}
+        \item \textbf{Misclassification error}: $E = 1 - \max_k \hat{p}_{mk}$ (insensitive during tree growth!).
+        \item \textbf{Gini index}:
+          \[
+            G = \sum_{k=1}^{K} \hat{p}_{mk}(1 - \hat{p}_{mk}).
+          \]
+        \item \textbf{Cross-entropy / Deviance}:
+          \[
+            D = -\sum_{k=1}^{K} \hat{p}_{mk}\ln \hat{p}_{mk}.
+          \]
+      \end{itemize}
+      {\footnotesize Both $G$ and $D$ are strictly concave and strongly favour \alert{pure nodes} ($\hat{p}_{mk} \approx 0$ or $1$).}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Weakest-Link Cost-Complexity Pruning}
+        \small
+        Grow a large tree $T_0$, then find subtree $T \subset T_0$ minimising:
+        \[
+          C_\alpha(T) = \sum_{m=1}^{|T|} \sum_{i \in R_m} L(y_i, \hat{y}_{R_m}) + \alpha |T|,
+        \]
+        where $|T|$ is the number of terminal leaves and $\alpha \ge 0$ (\texttt{ccp\_alpha}) is tuned via $k$-fold CV.
+      \end{block}
+      \vspace{2pt}
+      \textbf{Strengths of trees:} invariant to monotone feature transforms, capture interactions automatically, handle mixed types cleanly.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\sectiondivider{2. Variance Reduction: Bagging \& Random Forests}{Decorrelating ensembles of deep trees \quad \islpref{ISLP §8.2.1--8.2.2}}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Bagging, Out-of-Bag error \& Random Forests \hfill \islpref{ISLP §8.2}}
+  \textbf{Bagging} averages $B$ deep bootstrap trees: $\hat{f}_{\text{bag}}(\vx) = \frac{1}{B}\sum_{b=1}^{B} \hat{f}^{*b}(\vx)$ (or majority vote / mean $\hat{p}$).
+  \vspace{4pt}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \begin{block}{Why Random Forests beat Bagging}
+        \small
+        If $B$ trees each have variance $\sigma^2$ and pairwise correlation $\rho > 0$:
+        \[
+          \Var\!\left(\frac{1}{B}\sum_{b=1}^{B} \hat{f}^{*b}(\vx)\right)
+          = \alert{\rho \sigma^2} + \frac{1 - \rho}{B}\sigma^2.
+        \]
+        Bagged trees share strong predictors near the root ($\rho$ high). \textbf{Random Forests} sample only $m \approx \sqrt{p}$ (classification) or $p/3$ (regression) candidate features at \emph{each split}, sharply lowering $\rho$!
+      \end{block}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \textbf{Built-in diagnostics:}
+      \small
+      \begin{itemize}
+        \item \textbf{OOB Error}: each observation is out-of-bag in $\approx 36.8\%$ of trees --- yields a free CV-like test error.
+        \item \textbf{Variable Importance}: Mean Decrease in Impurity (fast, cardinality-biased) vs.\ \alert{Permutation Importance} (unbiased).
+        \item Increasing $B$ never overfits a Random Forest.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\sectiondivider{3. Bias Reduction: Gradient Boosting \& XGBoost}{Sequential functional gradient descent and model interpretability \quad \islpref{ISLP §8.2.3}}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Gradient Boosting: learning slowly from residuals \hfill \islpref{ISLP Alg.~8.2}}
+  Unlike Bagging (parallel deep trees to cut variance), \textbf{Boosting} builds $B$ shallow trees \alert{sequentially} to cut bias.
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \begin{block}{Gradient Boosting Algorithm (Regression)}
+        \small
+        \begin{enumerate}
+          \item Initialise $\hat{f}^{(0)}(\vx) = \bar{y}$ and residuals $r_i = y_i - \hat{f}^{(0)}(\vx_i)$.
+          \item For $b = 1, \dots, B$:
+            \begin{itemize}
+              \item Fit shallow tree $\hat{f}^b$ with $d$ splits to $(\vx_i, r_i)$.
+              \item Update $\hat{f}^{(b)}(\vx) = \hat{f}^{(b-1)}(\vx) + \eta\,\hat{f}^b(\vx)$.
+              \item Update $r_i \leftarrow r_i - \eta\,\hat{f}^b(\vx_i)$.
+            \end{itemize}
+          \item Output $\hat{f}(\vx) = \hat{f}^{(0)}(\vx) + \sum_{b=1}^{B} \eta\,\hat{f}^b(\vx)$.
+        \end{enumerate}
+      \end{block}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \textbf{Three key hyperparameters:}
+      \begin{itemize}
+        \item \textbf{Number of trees $B$}: unlike RF, too large $B$ \alert{can overfit} --- tune via CV / early stopping.
+        \item \textbf{Learning rate (shrinkage) $\eta$} (e.g.\ $0.01$--$0.1$): slows learning, requiring larger $B$ for better generalisation.
+        \item \textbf{Interaction depth $d$}: $d=1$ (stumps $\Rightarrow$ additive model); $d \in [3, 6]$ captures $d$-way interactions.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{General Gradient Boosting, XGBoost \& Partial Dependence Plots}
+  \begin{columns}[T]
+    \begin{column}{0.50\textwidth}
+      \textbf{Functional gradient descent:}
+      For any differentiable loss $L(y_i, f(\vx_i))$ (squared error, log-loss, Poisson deviance), step $b$ fits tree $\hat{f}^b$ to the \alert{pseudo-residuals}:
+      \[
+        r_{ib} = -\left[\frac{\partial L\bigl(y_i, f(\vx_i)\bigr)}{\partial f(\vx_i)}\right]_{f = \hat{f}^{(b-1)}}.
+      \]
+      \textbf{XGBoost (Chen \& Guestrin, 2016):}
+      \begin{itemize}
+        \item Uses \alert{2nd-order Taylor expansion} ($g_i, h_i$) of loss.
+        \item Explicit tree regularisation: $\Omega(f) = \gamma |T| + \frac{1}{2}\lambda_{\text{reg}}\sum_j w_j^2$.
+        \item Column subsampling, missing-value routing, histogram splitting.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \begin{block}{Partial Dependence Plots (PDPs)}
+        \small
+        To interpret black-box ensembles on feature subset $S$ (complement $C$), average out $X_C$:
+        \[
+          \widehat{\mathrm{PD}}_S(\vx_S) = \frac{1}{n}\sum_{i=1}^{n} \hat{f}\bigl(\vx_S, \vx_{i,C}\bigr).
+        \]
+        \begin{itemize}
+          \item Reveals monotone/nonlinear shape of feature impact.
+          \item \alert{Caveat}: assumes weak correlation between $X_S$ and $X_C$ (use ALE or SHAP when features correlate strongly).
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t,fragile]{Python application: Pruned CART, Random Forest \& XGBoost \hfill \pybadge{ISLP §8.3}}
+  Comparing Pruned Decision Tree, Random Forest (with OOB), and XGBoost on \texttt{Boston}:
+  \begin{pythoncode}
+from ISLP import load_data
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeRegressor
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.metrics import root_mean_squared_error
+from xgboost import XGBRegressor
+
+boston = load_data("Boston")
+X, y = boston.drop(columns="medv"), boston["medv"]
+X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.3, random_state=4026)
+
+tree = DecisionTreeRegressor(ccp_alpha=0.5, random_state=4026).fit(X_tr, y_tr)
+rf   = RandomForestRegressor(n_estimators=500, max_features="sqrt",
+                             oob_score=True, random_state=4026).fit(X_tr, y_tr)
+xgb  = XGBRegressor(n_estimators=400, learning_rate=0.03, max_depth=3,
+                    subsample=0.8, reg_lambda=2.0, random_state=4026).fit(X_tr, y_tr)
+
+for name, m in [("Pruned Tree", tree), ("Random Forest", rf), ("XGBoost", xgb)]:
+    print(f"{name:14s} | Test RMSE = {root_mean_squared_error(y_te, m.predict(X_te)):.3f}")
+  \end{pythoncode}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t,fragile]{Python application: Permutation importance \& PDPs \hfill \pybadge{sklearn.inspection}}
+  Explaining a fitted ensemble model for stakeholder \& regulatory validation:
+  \begin{pythoncode}
+from sklearn.inspection import permutation_importance, PartialDependenceDisplay
+import matplotlib.pyplot as plt
+
+# Unbiased permutation importance on hold-out test set
+perm = permutation_importance(xgb, X_te, y_te, n_repeats=20,
+                              scoring="neg_root_mean_squared_error", random_state=4026)
+for idx in perm.importances_mean.argsort()[::-1][:5]:
+    print(f"{X.columns[idx]:8s}: +{perm.importances_mean[idx]:.3f} RMSE when permuted")
+
+# Partial Dependence Plots for top two housing risk/value drivers
+PartialDependenceDisplay.from_estimator(xgb, X_te, features=["lstat", "rm"])
+plt.tight_layout()
+plt.show()
+  \end{pythoncode}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}[t]{Summary \& self-study exercises}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \textbf{Key takeaways}
+      \begin{itemize}
+        \item Single CART trees are interpretable but unstable; \alert{cost-complexity pruning} trims variance.
+        \item \alert{Random Forests} slash ensemble variance by decorrelating trees via random feature subsampling ($m \approx \sqrt{p}$).
+        \item \alert{Gradient Boosting / XGBoost} sequentially corrects errors via shallow regularised trees and dominates tabular benchmarks.
+        \item Pair ensembles with \alert{permutation importance \& PDPs} for transparency.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{block}{Recommended exercises}
+        \small
+        \begin{enumerate}
+          \item \textbf{ISLP Ch.~8}: Exercises 3 (plot Gini, entropy, and classification error on $p \in [0,1]$), 5, 8.
+          \item \textbf{Python lab}: On \texttt{Carseats}, build a CV-pruned tree, Random Forest (track OOB error vs.\ $m$), and XGBoost (early stopping); compare test MSE and PDPs.
+        \end{enumerate}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\end{document}

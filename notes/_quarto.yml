@@ -1,0 +1,67 @@
+project:
+  type: book
+  output-dir: _book
+  resources:
+    - "slides-pdf/*.pdf"
+
+book:
+  title: "Statistical Learning with Applications in Python"
+  subtitle: "Centre for Business Mathematics and Informatics (CBMI) · North-West University (NWU)"
+  author: "Thabang Bongani Junior Baloyi"
+  date: "2027"
+  page-navigation: true
+  search: true
+  repo-url: https://github.com/thabangTheActuaryCoder/NWU-CBMI-Statistical-Learning
+  repo-subdir: "notes"
+  repo-branch: main
+  repo-actions: [edit, source, issue]
+  sidebar:
+    logo: images/nwu-logo-purple.png
+    style: docked
+    search: true
+    collapse-level: 2
+    border: true
+  page-footer:
+    left: "Centre for Business Mathematics and Informatics (CBMI) · North-West University (NWU)"
+    right: "Built with Quarto · 2027"
+  chapters:
+    - index.qmd
+    - part: "Section A: Supervised Learning"
+      chapters:
+        - 01-supervised-learning.qmd
+        - 02-linear-selection-regularisation.qmd
+        - 03-classification-models.qmd
+        - 04-non-linear-models-knn.qmd
+        - 05-tree-based-methods.qmd
+    - part: "Section B: Neural Networks & Deep Learning"
+      chapters:
+        - 06-neural-networks.qmd
+    - part: "Section C: Unsupervised Learning"
+      chapters:
+        - 07-unsupervised-learning.qmd
+    - references.qmd
+
+bibliography: references.bib
+
+jupyter: python3
+
+execute:
+  freeze: auto
+  warning: false
+  message: false
+
+format:
+  html:
+    theme:
+      light: [cosmo, theme/nwu-light.scss]
+      dark: [darkly, theme/nwu-dark.scss]
+    css: theme/styles.css
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    code-copy: true
+    code-overflow: wrap
+    highlight-style: github
+    html-math-method: mathjax
+    smooth-scroll: true
+    link-external-newwindow: true

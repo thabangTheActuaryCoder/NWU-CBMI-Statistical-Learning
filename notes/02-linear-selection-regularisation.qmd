@@ -1,0 +1,105 @@
+# Linear Model Selection & Regularisation {#sec-linear-reg}
+
+::: {.chapter-meta}
+[ISLP Ch. 3 & Ch. 6]{.nwu-pill}
+[statsmodels · scikit-learn]{.nwu-pill .nwu-pill-teal}
+[[Lecture Slides (PDF)](slides-pdf/L02_Linear_Selection_Regularisation.pdf)]{.nwu-pill}
+:::
+
+The classical multiple linear regression model assumes
+
+$$
+\mathbf{y} = \mathbf{X}\boldsymbol{\beta} + \boldsymbol{\varepsilon}, \qquad \hat{\boldsymbol{\beta}}_{\text{OLS}} = (\mathbf{X}^\top\mathbf{X})^{-1}\mathbf{X}^\top\mathbf{y}.
+$$
+
+When $p$ is large relative to $n$, or predictors exhibit strong multicollinearity, OLS suffers from inflated variance (and becomes non-unique when $p > n$). Model selection and shrinkage methods address this trade-off [@james2023islp; @hastie2009esl].
+
+## Subset Selection & Information Criteria
+
+To compare candidate models with $d$ predictors without evaluating a separate test set, penalised training-error criteria adjust $\operatorname{RSS}$ for model complexity:
+
+- **Mallows' $C_p$:** $C_p = \frac{1}{n}(\operatorname{RSS} + 2 d \hat{\sigma}^2)$
+- **Akaike Information Criterion (AIC):** $\operatorname{AIC} = -2\ell(\hat{\boldsymbol{\beta}}) + 2d$
+- **Bayesian Information Criterion (BIC):** $\operatorname{BIC} = -2\ell(\hat{\boldsymbol{\beta}}) + d\ln n$ (heavier complexity penalty when $n > 7$)
+- **Adjusted $R^2$:** $R_{\text{adj}}^2 = 1 - \frac{\operatorname{RSS}/(n - d - 1)}{\operatorname{TSS}/(n - 1)}$
+
+## Shrinkage Methods: Ridge, Lasso & Elastic-Net
+
+Always **standardise predictors** ($x_{ij} \mapsto (x_{ij} - \bar{x}_j)/s_j$) before penalising coefficients so penalties are scale-invariant.
+
+### Ridge Regression ($L_2$ Penalty)
+
+$$
+\hat{\boldsymbol{\beta}}_{\text{ridge}}(\lambda)
+= \arg\min_{\boldsymbol{\beta}} \left\{ \sum_{i=1}^n \left(y_i - \beta_0 - \sum_{j=1}^p \beta_j x_{ij}\right)^2 + \lambda \sum_{j=1}^p \beta_j^2 \right\},
+$$
+
+with closed-form solution $\hat{\boldsymbol{\beta}}_{\text{ridge}} = (\mathbf{X}^\top\mathbf{X} + \lambda \mathbf{I}_p)^{-1}\mathbf{X}^\top\mathbf{y}$ (for centred $\mathbf{y}, \mathbf{X}$). Ridge shrinks correlated coefficients smoothly toward zero without setting them exactly to zero.
+
+### The Lasso ($L_1$ Penalty)
+
+$$
+\hat{\boldsymbol{\beta}}_{\text{lasso}}(\lambda)
+= \arg\min_{\boldsymbol{\beta}} \left\{ \sum_{i=1}^n \left(y_i - \beta_0 - \sum_{j=1}^p \beta_j x_{ij}\right)^2 + \lambda \sum_{j=1}^p |\beta_j| \right\}.
+$$
+
+Because the $L_1$ constraint ball $\|\boldsymbol{\beta}\|_1 \le s$ has corners on the coordinate axes, the Lasso performs continuous shrinkage **and automatic variable selection**.
+
+### Elastic-Net
+
+Elastic-Net combines both penalties with mixing parameter $\alpha \in [0, 1]$:
+
+$$
+\min_{\boldsymbol{\beta}} \left\{ \frac{1}{2n}\|\mathbf{y} - \mathbf{X}\boldsymbol{\beta}\|_2^2 + \lambda \left(\alpha \|\boldsymbol{\beta}\|_1 + \frac{1-\alpha}{2}\|\boldsymbol{\beta}\|_2^2\right) \right\}.
+$$
+
+## Regularisation Paths in Python
+
+```{python}
+#| label: fig-reg-paths
+#| fig-cap: "Comparison of Ridge (L2) and Lasso (L1) regularisation paths on correlated predictors."
+
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import Ridge, Lasso
+
+rng = np.random.default_rng(2027)
+n, p = 120, 8
+cov = 0.6 ** np.abs(np.subtract.outer(np.arange(p), np.arange(p)))
+X = rng.multivariate_normal(np.zeros(p), cov, size=n)
+beta_true = np.array([3.0, -2.2, 1.5, 0.0, 0.0, 0.0, 0.0, 0.0])
+y = X @ beta_true + rng.normal(0, 1.5, size=n)
+
+Xs = StandardScaler().fit_transform(X)
+alphas_ridge = np.logspace(-1, 4, 80)
+alphas_lasso = np.logspace(-2.5, 0.6, 80)
+
+ridge_coefs = np.array([Ridge(alpha=a).fit(Xs, y).coef_ for a in alphas_ridge])
+lasso_coefs = np.array([Lasso(alpha=a, max_iter=10000).fit(Xs, y).coef_ for a in alphas_lasso])
+
+fig, axes = plt.subplots(1, 2, figsize=(9.2, 3.8), sharey=True)
+colors = ["#722A82", "#1B7A78", "#D9822B"] + ["#9AA5AE"] * 5
+
+for j in range(p):
+    lbl = f"$\\beta_{j+1}$ (signal)" if j < 3 else ("Noise features" if j == 3 else None)
+    axes[0].plot(np.log10(alphas_ridge), ridge_coefs[:, j], color=colors[j], lw=2 if j < 3 else 1.1, label=lbl)
+    axes[1].plot(np.log10(alphas_lasso), lasso_coefs[:, j], color=colors[j], lw=2 if j < 3 else 1.1)
+
+axes[0].set_title("Ridge ($L_2$) Coefficient Path")
+axes[1].set_title("Lasso ($L_1$) Coefficient Path")
+axes[0].set_xlabel(r"$\log_{10}(\lambda)$")
+axes[1].set_xlabel(r"$\log_{10}(\lambda)$")
+axes[0].set_ylabel("Standardised Coefficient")
+axes[0].legend(frameon=False, fontsize=8.5)
+for ax in axes:
+    ax.axhline(0, color="black", lw=0.7, ls="--")
+    ax.grid(alpha=0.25)
+plt.tight_layout()
+plt.show()
+```
+
+## Homework Exercises
+
+1. Show that for an orthonormal design matrix $\mathbf{X}^\top\mathbf{X} = \mathbf{I}_p$, the Ridge estimator scales each OLS coefficient by $\frac{1}{1+\lambda}$, whereas the Lasso applies soft-thresholding $\operatorname{sign}(\hat{\beta}_j^{\text{OLS}})(|\hat{\beta}_j^{\text{OLS}}| - \lambda/2)_+$.
+2. Use `RidgeCV`, `LassoCV`, and `ElasticNetCV` in `scikit-learn` to compare 10-fold CV test error on a correlated high-dimensional dataset ($p = 50, n = 80$).
